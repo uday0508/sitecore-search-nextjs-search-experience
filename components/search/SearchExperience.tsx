@@ -1,288 +1,177 @@
-"use client";
+'use client';
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { executeSearch } from "../../lib/sitecore-search/query";
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { fetchSearchResults } from '@/lib/sitecore-search/search';
 import {
+  SearchRequestSnapshot,
   trackFacetClick,
   trackResultClick,
-  trackWidgetView
-} from "../../lib/sitecore-search/events";
-import type {
-  SearchFacet,
-  SearchRequestOptions,
-  SearchResult
-} from "../../lib/sitecore-search/types";
+  trackSearchPageView,
+  trackSuggestionClick,
+} from '@/lib/sitecore-search/events';
+import { getSitecoreSearchConfig, isSitecoreSearchConfigured } from '@/lib/sitecore-search/client';
+import {
+  SearchExperienceResult,
+  SearchResultItem,
+  SelectedFacets,
+  SortChoice,
+  defaultQueryParams,
+  emptyResult,
+} from '@/lib/sitecore-search/types';
+import SearchBox from './SearchBox';
+import SearchFacets from './SearchFacets';
+import SearchSort from './SearchSort';
+import SearchPagination from './SearchPagination';
+import SearchResults from './SearchResults';
 
-const PAGE_SIZE = Number(
-  process.env.NEXT_PUBLIC_SITECORE_SEARCH_PAGE_SIZE ?? "10"
-);
+type Status = 'idle' | 'loading' | 'success' | 'empty' | 'error';
 
-const WIDGET_ID =
-  process.env.NEXT_PUBLIC_SITECORE_SEARCH_WIDGET_ID ?? "";
+const DEFAULT_PAGE_SIZE = 12;
 
-interface SearchState {
-  results: SearchResult[];
-  facets: SearchFacet[];
-  total: number;
-  offset: number;
-  limit: number;
-}
+/**
+ * Owns all search UI state (keyphrase, page, facets, sort) and coordinates
+ * the child components. This is the one component that knows about the
+ * `lib/sitecore-search` data layer — every child below it is a plain,
+ * presentational component driven entirely by props.
+ */
+export default function SearchExperience() {
+  const configured = isSitecoreSearchConfigured();
+  const pageSize = configured ? getSitecoreSearchConfig().pageSize : DEFAULT_PAGE_SIZE;
+  const widgetId = configured ? getSitecoreSearchConfig().widgetId : 'demo-widget';
+  const entityType = configured ? getSitecoreSearchConfig().entity : 'content';
+  const suggestionBlockName = configured ? getSitecoreSearchConfig().suggestionBlockName : 'demo-suggestions';
 
-const emptyState: SearchState = {
-  results: [],
-  facets: [],
-  total: 0,
-  offset: 0,
-  limit: PAGE_SIZE
-};
-
-export function SearchExperience() {
-  const [keyword, setKeyword] = useState("");
-  const [submittedKeyword, setSubmittedKeyword] = useState("");
-  const [state, setState] = useState<SearchState>(emptyState);
-  const [facetFilters, setFacetFilters] = useState<
-    Record<string, string[]>
-  >({});
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const searchOptions = useMemo<SearchRequestOptions>(
-    () => ({
-      keyword: submittedKeyword,
-      offset: state.offset,
-      limit: PAGE_SIZE,
-      facetFilters
-    }),
-    [submittedKeyword, state.offset, facetFilters]
-  );
-
-  const loadResults = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const response = await executeSearch(searchOptions);
-      setState(response);
-
-      if (WIDGET_ID) {
-        await trackWidgetView(
-          response.results,
-          WIDGET_ID,
-          submittedKeyword,
-          response.total
-        );
-      }
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load Sitecore Search results."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [searchOptions, submittedKeyword]);
+  const [params, setParams] = useState(() => defaultQueryParams(pageSize));
+  const [result, setResult] = useState<SearchExperienceResult>(emptyResult());
+  const [status, setStatus] = useState<Status>('idle');
+  const [errorMessage, setErrorMessage] = useState<string | undefined>();
 
   useEffect(() => {
-    void loadResults();
-  }, [loadResults]);
+    trackSearchPageView();
+  }, []);
 
-  function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setState((current) => ({ ...current, offset: 0 }));
-    setSubmittedKeyword(keyword.trim());
-  }
-
-  function toggleFacet(facet: SearchFacet, value: string) {
-    const current = facetFilters[facet.name] ?? [];
-    const selected = current.includes(value);
-
-    const nextValues = selected
-      ? current.filter((item) => item !== value)
-      : [...current, value];
-
-    setState((currentState) => ({ ...currentState, offset: 0 }));
-    setFacetFilters((currentFilters) => ({
-      ...currentFilters,
-      ...(nextValues.length > 0
-        ? { [facet.name]: nextValues }
-        : Object.fromEntries(
-            Object.entries(currentFilters).filter(
-              ([name]) => name !== facet.name
-            )
-          ))
-    }));
-
-    if (WIDGET_ID) {
-      void trackFacetClick(
-        facet,
-        value,
-        WIDGET_ID,
-        {
-          keyword: submittedKeyword,
-          numResults: state.results.length,
-          totalResults: state.total,
-          numRequested: PAGE_SIZE
-        }
-      );
+  const runSearch = useCallback(async (nextParams: typeof params) => {
+    setStatus('loading');
+    setErrorMessage(undefined);
+    try {
+      const data = await fetchSearchResults(nextParams);
+      setResult(data);
+      setStatus(data.items.length === 0 ? 'empty' : 'success');
+    } catch (error) {
+      setStatus('error');
+      setErrorMessage(error instanceof Error ? error.message : 'Unknown error');
     }
+  }, []);
+
+  useEffect(() => {
+    runSearch(params);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
+
+  const totalPages = useMemo(
+    () => Math.max(1, Math.ceil(result.totalItems / params.itemsPerPage)),
+    [result.totalItems, params.itemsPerPage],
+  );
+
+  const requestSnapshot: SearchRequestSnapshot = {
+    keyphrase: params.keyphrase.trim() || undefined,
+    pageNumber: params.page,
+    pageSize: params.itemsPerPage,
+    totalResults: result.totalItems,
+  };
+
+  function handleKeyphraseChange(keyphrase: string) {
+    setParams((prev) => ({ ...prev, keyphrase, page: 1 }));
   }
 
-  function goToPage(nextOffset: number) {
-    if (nextOffset < 0 || nextOffset >= state.total) return;
-    setState((current) => ({ ...current, offset: nextOffset }));
+  function handleSuggestionSelect(keyphrase: string) {
+    const valuePosition = result.suggestions.findIndex((s) => s.keyphrase === keyphrase);
+    trackSuggestionClick({
+      widgetId,
+      suggestionBlockName,
+      keyphrase,
+      valuePosition: valuePosition >= 0 ? valuePosition : 0,
+      request: requestSnapshot,
+    });
+    setParams((prev) => ({ ...prev, keyphrase, page: 1 }));
+  }
+
+  function handleFacetToggle(facetName: string, valueId: string) {
+    const facetPosition = result.facets.findIndex((f) => f.name === facetName);
+    const facet = facetPosition >= 0 ? result.facets[facetPosition] : undefined;
+    const valuePosition = facet?.values.findIndex((v) => v.id === valueId) ?? -1;
+    const facetValueLabel = facet?.values[valuePosition]?.label ?? valueId;
+
+    setParams((prev) => {
+      const current: SelectedFacets = { ...prev.selectedFacets };
+      const values = new Set(current[facetName] ?? []);
+      values.has(valueId) ? values.delete(valueId) : values.add(valueId);
+      current[facetName] = [...values];
+      if (current[facetName].length === 0) delete current[facetName];
+      return { ...prev, selectedFacets: current, page: 1 };
+    });
+
+    trackFacetClick({
+      widgetId,
+      facetName,
+      facetValueId: valueId,
+      facetValueLabel,
+      facetPosition: Math.max(facetPosition, 0),
+      valuePosition: Math.max(valuePosition, 0),
+      request: requestSnapshot,
+    });
+  }
+
+  function handleSortChange(choice: SortChoice | undefined) {
+    setParams((prev) => ({ ...prev, sortName: choice?.name, sortOrder: choice?.order, page: 1 }));
+  }
+
+  function handlePageChange(page: number) {
+    setParams((prev) => ({ ...prev, page }));
+  }
+
+  function handleResultClick(item: SearchResultItem, index: number) {
+    trackResultClick({
+      widgetId,
+      entityId: item.id,
+      entityType,
+      itemPosition: (params.page - 1) * params.itemsPerPage + index + 1,
+      request: requestSnapshot,
+    });
   }
 
   return (
-    <section className="searchShell" aria-label="Sitecore Search">
-      <header>
-        <p className="eyebrow">Sitecore Search</p>
-        <h1>Search experience</h1>
-        <p>
-          Search content, refine it with facets, and track Search interactions.
-        </p>
-      </header>
+    <div>
+      <SearchBox
+        value={params.keyphrase}
+        suggestions={result.suggestions}
+        onChange={handleKeyphraseChange}
+        onSubmit={handleKeyphraseChange}
+        onSuggestionSelect={handleSuggestionSelect}
+      />
 
-      <form className="searchBar" onSubmit={submit}>
-        <input
-          className="searchInput"
-          value={keyword}
-          onChange={(event) => setKeyword(event.target.value)}
-          placeholder="Search..."
-          aria-label="Search"
+      <div className="search-toolbar">
+        <span>{status === 'success' || status === 'empty' ? `${result.totalItems} results` : '\u00A0'}</span>
+        <SearchSort
+          sortChoices={result.sortChoices}
+          value={params.sortName ? { name: params.sortName, order: params.sortOrder ?? 'asc' } : undefined}
+          onChange={handleSortChange}
         />
-        <button className="searchButton" type="submit">
-          Search
-        </button>
-      </form>
-
-      {error && (
-        <div className="status error" role="alert">
-          {error}
-        </div>
-      )}
-
-      <div className="searchLayout">
-        <aside className="sidebar" aria-label="Search filters">
-          <h2>Filters</h2>
-
-          {state.facets.length === 0 && (
-            <p className="resultMeta">
-              No facets were returned by the configured Search widget.
-            </p>
-          )}
-
-          {state.facets.map((facet) => (
-            <div className="facet" key={facet.name}>
-              <strong>{facet.label ?? facet.name}</strong>
-
-              {facet.value.map((value) => {
-                const selected =
-                  facetFilters[facet.name]?.includes(value.text) ?? false;
-
-                return (
-                  <button
-                    className="facetValue"
-                    key={value.id ?? value.text}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => toggleFacet(facet, value.text)}
-                  >
-                    <span>{value.text}</span>
-                    <span>{value.count}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </aside>
-
-        <section>
-          <div className="resultsHeader">
-            <div>
-              <strong>{state.total}</strong>{" "}
-              {submittedKeyword
-                ? `results for "${submittedKeyword}"`
-                : "results"}
-            </div>
-          </div>
-
-          {loading ? (
-            <div className="status">Loading…</div>
-          ) : state.results.length === 0 ? (
-            <div className="status">No results found.</div>
-          ) : (
-            <div className="results">
-              {state.results.map((result, index) => (
-                <article className="resultCard" key={result.id}>
-                  <h3>
-                    {result.url ? (
-                      <a
-                        href={result.url}
-                        onClick={() => {
-                          if (!WIDGET_ID) return;
-
-                          void trackResultClick(
-                            result,
-                            WIDGET_ID,
-                            state.offset + index + 1,
-                            {
-                              keyword: submittedKeyword,
-                              numResults: state.results.length,
-                              totalResults: state.total,
-                              numRequested: PAGE_SIZE
-                            }
-                          );
-                        }}
-                      >
-                        {result.title}
-                      </a>
-                    ) : (
-                      result.title
-                    )}
-                  </h3>
-
-                  {result.description && <p>{result.description}</p>}
-
-                  <div className="resultMeta">
-                    {result.type ?? "content"}
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-
-          <nav className="pagination" aria-label="Search pagination">
-            <button
-              className="button"
-              type="button"
-              disabled={state.offset === 0 || loading}
-              onClick={() => goToPage(state.offset - PAGE_SIZE)}
-            >
-              Previous
-            </button>
-
-            <span>
-              {state.total === 0
-                ? "0"
-                : `${Math.floor(state.offset / PAGE_SIZE) + 1} / ${Math.ceil(
-                    state.total / PAGE_SIZE
-                  )}`}
-            </span>
-
-            <button
-              className="button"
-              type="button"
-              disabled={
-                state.offset + PAGE_SIZE >= state.total || loading
-              }
-              onClick={() => goToPage(state.offset + PAGE_SIZE)}
-            >
-              Next
-            </button>
-          </nav>
-        </section>
       </div>
-    </section>
+
+      <div className="search-layout">
+        <SearchFacets facets={result.facets} selectedFacets={params.selectedFacets} onToggle={handleFacetToggle} />
+
+        <div>
+          <SearchResults
+            status={status}
+            items={result.items}
+            errorMessage={errorMessage}
+            onResultClick={handleResultClick}
+          />
+          <SearchPagination page={params.page} totalPages={totalPages} onPageChange={handlePageChange} />
+        </div>
+      </div>
+    </div>
   );
 }

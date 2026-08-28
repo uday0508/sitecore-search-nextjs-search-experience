@@ -1,9 +1,15 @@
-import { SearchExperience } from "../../components/search/SearchExperience";
+import type { Metadata } from 'next';
+import SearchExperience from '@/components/search/SearchExperience';
+
+export const metadata: Metadata = {
+  title: 'Search',
+};
 
 export default function SearchPage() {
   return (
-    <main className="container">
+    <div>
+      <h1>Search</h1>
       <SearchExperience />
-    </main>
+    </div>
   );
 }

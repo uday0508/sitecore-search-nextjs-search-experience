@@ -1,364 +1,118 @@
-# Sitecore Search + Next.js App Router
+# sitecore-search-nextjs-search-experience
 
-A small, open-source reference implementation for building a Sitecore Search experience in a Next.js App Router application using the Sitecore Cloud SDK.
+A reusable Next.js **App Router** search experience built on the [Sitecore Search Cloud SDK](https://doc.sitecore.com/sdk/en/developers/latest/cloud-sdk/overview.html) — search, keyphrase suggestions, facets, sorting, pagination, empty/error/loading states, and Search event tracking, with a clean separation between Sitecore Search configuration and UI.
 
-The project demonstrates a practical flow:
+This is a **reference implementation**, not just a demo: the goal is to show how to structure a maintainable Sitecore Search integration in a Next.js app — where SDK calls live, how to keep components testable without the SDK, and how to avoid committing credentials.
 
-1. Read the search phrase.
-2. Request a Search widget from Sitecore Search.
-3. Render indexed content.
-4. Request and apply facet filters.
-5. Paginate using Search offsets.
-6. Track widget views.
-7. Track result clicks.
-8. Track facet clicks.
+## Why this exists
 
-> This is a reference implementation, not a drop-in replacement for a SitecoreAI application. The Cloud SDK is intended for compatible Content SDK/JSS Next.js applications connected to SitecoreAI. Use the project as a focused example and adapt it to the SDK version used by your SitecoreAI application.
+Sitecore's current docs for connecting Search to a Next.js app (XM Cloud / SitecoreAI) point to the **Cloud SDK** (`@sitecore-cloudsdk/search`, `@sitecore-cloudsdk/events`, `@sitecore-cloudsdk/core`) — `SearchWidgetItem`, `getWidgetData`, `Context`, facets, sorting, and click/view events. But most of the docs' code samples are single-file, "paste this into `page.tsx`" snippets. There isn't a reference showing how those pieces fit together in a real app: where the SDK calls live, how facets/sort/pagination/suggestions compose, how to keep components testable without a live Sitecore Search tenant, and how to avoid ever committing credentials.
 
-## Why this project exists
+## Structure
 
-A common implementation starts with a Search API request and stops when results appear on the page. A production search experience also needs interaction tracking, reusable request construction, error handling, facet state, pagination and a clear boundary between Sitecore Search configuration and application code.
-
-This repository focuses on that complete developer workflow.
-
-## Compatibility
-
-The implementation targets the Sitecore Cloud SDK `0.6.x` Search package and a Next.js App Router application.
-
-Before using the code in an existing SitecoreAI project, check the Cloud SDK version already used by that application. Sitecore recommends keeping the Cloud SDK packages on the same compatible version as the application.
-
-Official documentation:
-
-- Cloud SDK Search: https://doc.sitecore.com/sdk/en/developers/006/cloud-sdk/cloud-sdk-search.html
-- Search experiences: https://doc.sitecore.com/sdk/en/developers/006/cloud-sdk/ideas-for-search-experiences.html
-- Create a search results page: https://doc.sitecore.com/sdk/en/developers/006/cloud-sdk/create-a-search-results-page.html
-- Search events: https://doc.sitecore.com/sdk/en/developers/006/cloud-sdk/sitecore-search-events.html
-- Sitecore Search integration methods: https://doc.sitecore.com/search/en/developers/search-developer-guide/integration-methods.html
-
-## Prerequisites
-
-You need:
-
-- A compatible SitecoreAI project.
-- A Content SDK or JSS Next.js application connected to SitecoreAI.
-- Sitecore Search configured for the project.
-- A published Search widget.
-- The widget RFK ID.
-- The entity used by the widget.
-- Node.js version supported by your SitecoreAI/JSS application.
-
-Sitecore's current Cloud SDK documentation notes that compatible JSS Next.js applications are required for the Cloud SDK and recommends checking the Cloud SDK version already present in the application before adding packages.
-
-## 1. Clone
-
-```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
-cd sitecore-search-nextjs-search-experience
+```
+sitecore-search-nextjs-search-experience/
+│
+├── app/
+│   ├── layout.tsx              # mounts CloudSDKProvider once for the whole app
+│   ├── page.tsx
+│   └── search/
+│       └── page.tsx            # server component shell, renders <SearchExperience />
+│
+├── components/
+│   ├── CloudSDKProvider.tsx    # initializes the Cloud SDK once, client-side
+│   └── search/
+│       ├── SearchBox.tsx       # input + debounced suggestions dropdown
+│       ├── SearchFacets.tsx    # facet checkboxes
+│       ├── SearchSort.tsx      # sort dropdown
+│       ├── SearchPagination.tsx
+│       ├── SearchResults.tsx   # loading / error / empty / results states
+│       └── SearchExperience.tsx # owns state, wires data + tracking to the above
+│
+├── lib/
+│   └── sitecore-search/
+│       ├── client.ts   # reads & validates env config — the ONLY place that reads process.env
+│       ├── search.ts   # the ONLY module that imports @sitecore-cloudsdk/search
+│       ├── events.ts   # the ONLY module that imports @sitecore-cloudsdk/events
+│       ├── mock-data.ts # local demo data, used only when Search isn't configured
+│       └── types.ts    # app-owned TypeScript models, decoupled from SDK response shapes
+│
+├── tests/
+│   ├── lib/            # config validation, mock data, and SDK-mapping tests (SDK is mocked)
+│   └── components/     # presentational component tests
+│
+├── .env.example
+├── README.md
+├── package.json
+├── tsconfig.json
+└── LICENSE
 ```
 
-## 2. Install
+### The separation this repo demonstrates
+
+- **Every component under `components/search/` is presentational.** They take data and callbacks as props and know nothing about Sitecore Search, `fetch`, or the SDK. That's what makes `SearchBox.test.tsx`, `SearchFacets.test.tsx`, and `SearchPagination.test.tsx` possible without any SDK setup.
+- **`components/search/SearchExperience.tsx` is the only component that touches `lib/sitecore-search`.** It owns all search state (keyphrase, page, selected facets, sort) and coordinates data fetching + event tracking.
+- **`lib/sitecore-search/search.ts` is the only file that imports `@sitecore-cloudsdk/search`.** It builds the `SearchWidgetItem` request and maps the raw `SearchEndpointResponse` into this repo's own `SearchExperienceResult` type. If Sitecore changes the SDK's response shape, or you swap to a different search backend entirely, this is the one file that changes.
+- **`lib/sitecore-search/events.ts` is the only file that imports `@sitecore-cloudsdk/events`** and the SDK's search event functions (`widgetItemClick`, `widgetFacetClick`, `widgetSuggestionClick`, `entityView`, `pageView`).
+- **`lib/sitecore-search/client.ts` is the only file that reads `process.env`** for Sitecore Search settings, and validates it, throwing a clear error naming exactly which variable is missing.
+
+## Getting started
 
 ```bash
 npm install
-```
-
-## 3. Configure environment variables
-
-Copy `.env.example` to `.env.local`:
-
-```bash
-cp .env.example .env.local
-```
-
-Set:
-
-```env
-NEXT_PUBLIC_SITECORE_SEARCH_WIDGET_ID=rfkid_your_widget_id
-NEXT_PUBLIC_SITECORE_SEARCH_ENTITY=content
-NEXT_PUBLIC_SITECORE_EDGE_CONTEXT_ID=your_context_id
-NEXT_PUBLIC_SITECORE_SITE_NAME=your_site_name
-NEXT_PUBLIC_SITECORE_SEARCH_PAGE_SIZE=10
-```
-
-Do not commit real environment values.
-
-## 4. Run
-
-```bash
 npm run dev
 ```
 
-Open:
+Without any configuration, `/search` runs on local demo data (`lib/sitecore-search/mock-data.ts`) so you can explore the UI immediately — no Sitecore Search tenant required.
 
-```text
-http://localhost:3000/search
-```
+### Connecting a real Sitecore Search tenant
 
-## Sitecore Search configuration
+1. Copy `.env.example` to `.env.local`.
+2. Fill in the values from **Sitecore Cloud Portal → your project → Admin → API Access** (Edge context ID, site name) and the **Search Customer Engagement Console (CEC) → Developer Resources** (widget ID, entity, suggestion block name).
+3. Restart `npm run dev`. `lib/sitecore-search/client.ts` detects the configuration and `SearchExperience` automatically switches from mock data to live Sitecore Search queries.
 
-The code expects a Search widget to already exist and be published in Sitecore Search.
+No API credentials are committed to this repo — `.env.local` is git-ignored, and `.env.example` contains only placeholders.
 
-The RFK ID is supplied through:
+## What each piece covers
 
-```env
-NEXT_PUBLIC_SITECORE_SEARCH_WIDGET_ID=rfkid_...
-```
+| Requirement | Where |
+| --- | --- |
+| Search | `SearchBox` (input) → `SearchExperience` → `lib/sitecore-search/search.ts` (`SearchWidgetItem.query`) |
+| Suggestions | `SearchBox` suggestions dropdown, backed by the SDK's `suggestion` option and a configured Suggestion Block (`NEXT_PUBLIC_SITECORE_SEARCH_SUGGESTION_BLOCK`) |
+| Facets | `SearchFacets`, backed by `SearchWidgetItem.facet` |
+| Sorting | `SearchSort`, backed by `SearchWidgetItem.sort` |
+| Pagination | `SearchPagination`, backed by `SearchWidgetItem.offset` / `.limit` |
+| Loading / empty / error states | `SearchResults` |
+| Event tracking | `lib/sitecore-search/events.ts` — page view, result click, facet click, suggestion click, entity view |
+| TypeScript models | `lib/sitecore-search/types.ts` |
+| Config/UI separation | see above |
+| No committed credentials | `.env.example` + `.gitignore` |
 
-The entity is supplied through:
+## A note on the Cloud SDK's real shapes
 
-```env
-NEXT_PUBLIC_SITECORE_SEARCH_ENTITY=content
-```
+A few things the SDK does differently than you might expect from a quick skim of the docs — worth knowing if you extend this:
 
-The implementation requests:
-
-- `id`
-- `title`
-- `name`
-- `description`
-- `subtitle`
-- `url`
-- `image_url`
-- `type`
-- `source_id`
-
-Change these attributes to match the entity attributes configured in your Search index.
-
-The application requests all configured facets with:
-
-```ts
-facet: {
-  all: true
-}
-```
-
-For larger implementations, prefer requesting only the facet types the page actually needs.
-
-## Search request
-
-The main request is implemented in:
-
-```text
-lib/sitecore-search/query.ts
-```
-
-The request uses `SearchWidgetItem` and `getWidgetData`.
-
-The important parts are:
-
-```ts
-const widget = new SearchWidgetItem(entity, widgetId, {
-  content: {
-    id: {},
-    title: {},
-    description: {},
-    url: {}
-  },
-  limit,
-  offset,
-  query: {
-    keyphrase
-  },
-  facet: {
-    all: true
-  }
-});
-```
-
-The request is then passed to:
-
-```ts
-getWidgetData(
-  new WidgetRequestData([widget]),
-  context
-);
-```
-
-## Facets
-
-Facet values returned by Sitecore Search are normalized into the application model in:
-
-```text
-lib/sitecore-search/normalize.ts
-```
-
-Selected values are applied through the Search widget's facet filtering configuration.
-
-The implementation uses `ComparisonFacetFilter` for selected facet values.
-
-For production applications, use facet IDs where appropriate and follow the facet configuration already published in Sitecore Search.
-
-## Search events
-
-The example intentionally includes Search event tracking.
-
-### Widget view
-
-When results are displayed:
-
-```ts
-widgetView(...)
-```
-
-is sent.
-
-### Result click
-
-When a visitor clicks a Search result:
-
-```ts
-widgetItemClick(...)
-```
-
-is sent.
-
-### Facet click
-
-When a visitor selects a facet:
-
-```ts
-widgetFacetClick(...)
-```
-
-is sent.
-
-These events are handled in:
-
-```text
-lib/sitecore-search/events.ts
-```
-
-This is important because Search analytics are not just about the request/response. The interaction events provide Search with information about how visitors use the search experience.
-
-## Architecture
-
-```text
-Next.js App Router
-        |
-        +-- SearchExperience
-        |       |
-        |       +-- Search state
-        |       +-- Facet state
-        |       +-- Pagination
-        |       +-- Result rendering
-        |
-        +-- sitecore-search/query.ts
-        |       |
-        |       +-- SearchWidgetItem
-        |       +-- WidgetRequestData
-        |       +-- Context
-        |       +-- getWidgetData
-        |
-        +-- sitecore-search/normalize.ts
-        |       |
-        |       +-- Search response -> application model
-        |
-        +-- sitecore-search/events.ts
-                |
-                +-- widgetView
-                +-- widgetItemClick
-                +-- widgetFacetClick
-```
-
-## Project structure
-
-```text
-app/
-  page.tsx
-  search/
-    page.tsx
-
-components/
-  search/
-    SearchExperience.tsx
-
-lib/
-  sitecore-search/
-    events.ts
-    normalize.ts
-    query.ts
-    types.ts
-
-tests/
-  normalize.test.ts
-  query-options.test.ts
-```
+- **Sort responses don't include direction.** `getWidgetData` returns sort choices as `{ name, label }` only; ascending/descending is something *you* request. This repo expands each response choice into a labeled "(A–Z)" / "(Z–A)" pair — see `mapSortChoices` in `lib/sitecore-search/search.ts`.
+- **Facet values use `text`, not `label`,** in the raw response (`FacetValueResponse.text`) — mapped to this repo's `label` field.
+- **Suggestions come back keyed by Suggestion Block name:** `{ [blockName]: Array<{ text, freq }> }`, not a flat array. You request one block via `suggestion: [{ name, max }]` on the same `SearchWidgetItem` — there's no separate suggestions widget.
+- **`content` items in the response are typed `unknown[]`** by the SDK, since their shape depends entirely on your Sitecore Search entity configuration. `mapContentItem` reads a handful of conventional fields defensively and keeps the rest in `attributes`.
+- **Event functions take one structured params object**, not positional IDs — e.g. `widgetItemClick({ pathname, widgetId, entity, itemPosition, request })`, where `entity` and `request` are themselves structured objects. See `lib/sitecore-search/events.ts`.
 
 ## Testing
 
-Run:
-
 ```bash
-npm test
+npm test        # run once
+npm run test:watch
+npm run typecheck
+npm run build    # full Next.js production build
 ```
 
-The tests focus on application-owned behavior such as response normalization. The Search SDK itself is not mocked as a fake Sitecore service.
-
-For integration testing, connect the project to a real Sitecore Search widget in a compatible SitecoreAI application.
-
-## Build
-
-```bash
-npm run build
-```
-
-## Lint
-
-```bash
-npm run lint
-```
-
-## Important implementation notes
-
-### Keep SDK versions aligned
-
-Do not blindly copy the dependency versions into an existing SitecoreAI project.
-
-Check the Cloud SDK version already used by the application and install compatible `core`, `events`, and `search` packages.
-
-### Search configuration remains in Sitecore Search
-
-The application should not try to recreate Search configuration that belongs in CEC.
-
-Examples include:
-
-- Entities
-- Sources
-- Attributes
-- Widgets
-- Facet definitions
-- Ranking configuration
-- Search rules
-
-The frontend consumes the published widget configuration.
-
-### Do not expose secrets
-
-The example only contains public configuration values.
-
-Never commit:
-
-- API secrets
-- private credentials
-- authentication tokens
-- production environment files
-
-## License
-
-MIT.
-
-## Author
-
-Add your GitHub profile and contact information here.
+Every SDK-touching module is tested with the SDK mocked via `vi.mock('@sitecore-cloudsdk/search/browser', ...)`, so the suite runs with no network access and no real Sitecore Search credentials. Presentational components are tested with Testing Library, independent of the SDK entirely.
 
 ## Contributing
 
-Pull requests are welcome for:
+Issues and PRs welcome. Please add or update tests for any behavior change, and run `npm test`, `npm run typecheck`, and `npm run build` before submitting.
 
-- Additional Search event examples
-- Better accessibility
-- Additional facet patterns
-- Sorting examples
-- Suggestion UI
-- Improved tests
-- Documentation improvements
+## License
+
+[MIT](./LICENSE)
