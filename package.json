@@ -1,0 +1,32 @@
+{
+  "name": "sitecore-search-nextjs-search-experience",
+  "version": "1.0.0",
+  "private": false,
+  "description": "A reference implementation of a Sitecore Search experience for Next.js App Router using the Sitecore Cloud SDK.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@sitecore-cloudsdk/core": "^0.6.1",
+    "@sitecore-cloudsdk/events": "^0.6.1",
+    "@sitecore-cloudsdk/search": "^0.6.1",
+    "next": "^15.5.7",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "eslint": "^9.26.0",
+    "eslint-config-next": "^15.5.7",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}
