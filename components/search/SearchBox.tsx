@@ -1,79 +1,110 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { SearchSuggestion } from '@/lib/sitecore-search/types';
+import { useEffect, useId, useState, useRef } from 'react';
+import type { Suggestion } from '@/lib/sitecore-search/types';
 
-export interface SearchBoxProps {
+type Props = {
   value: string;
-  suggestions: SearchSuggestion[];
-  onChange: (keyphrase: string) => void;
-  onSubmit: (keyphrase: string) => void;
-  onSuggestionSelect: (keyphrase: string) => void;
-}
+  suggestions: Suggestion[];
+  onCommit: (value: string) => void;
+  onSuggestionSelect: (s: Suggestion) => void;
+};
 
-/**
- * Controlled search input. Debounces keystrokes before calling `onChange`
- * (which triggers a search request in the parent), and shows a suggestions
- * dropdown driven entirely by the `suggestions` prop — this component has
- * no knowledge of Sitecore Search itself.
- */
-export default function SearchBox({ value, suggestions, onChange, onSubmit, onSuggestionSelect }: SearchBoxProps) {
-  const [draft, setDraft] = useState(value);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+export function SearchBox({
+  value,
+  suggestions,
+  onCommit,
+  onSuggestionSelect,
+}: Props) {
+  const baseId = useId();
+  const listboxId = `${baseId}-listbox`;
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [input, setInput] = useState(value);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => setInput(value), [value]);
 
   useEffect(() => {
-    setDraft(value);
-  }, [value]);
+    const t = setTimeout(() => {
+      if (input !== value) onCommit(input);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [input, value, onCommit]);
 
-  function handleInputChange(next: string) {
-    setDraft(next);
-    setShowSuggestions(true);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => onChange(next), 300);
-  }
-
-  function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    setShowSuggestions(false);
-    onSubmit(draft);
-  }
-
-  function handleSuggestionClick(keyphrase: string) {
-    setDraft(keyphrase);
-    setShowSuggestions(false);
-    onSuggestionSelect(keyphrase);
-  }
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!open) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((i) => Math.min(i + 1, suggestions.length - 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((i) => Math.max(i - 1, 0));
+    } else if (e.key === 'Enter' && activeIndex >= 0) {
+      e.preventDefault();
+      onSuggestionSelect(suggestions[activeIndex]);
+      setOpen(false);
+    } else if (e.key === 'Escape') {
+      setOpen(false);
+    }
+  };
 
   return (
-    <form className="search-box" role="search" onSubmit={handleSubmit}>
-      <label htmlFor="search-input" className="visually-hidden">
-        Search
-      </label>
+    <div
+      role="combobox"
+      aria-expanded={open}
+      aria-haspopup="listbox"
+      aria-owns={listboxId}
+      className="relative"
+    >
       <input
-        id="search-input"
+        ref={inputRef}
         type="search"
-        autoComplete="off"
-        placeholder="Search…"
-        value={draft}
-        onChange={(event) => handleInputChange(event.target.value)}
-        onFocus={() => setShowSuggestions(true)}
-        onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+        role="searchbox"
         aria-autocomplete="list"
-        aria-controls="search-suggestions"
+        aria-controls={listboxId}
+        aria-activedescendant={
+          activeIndex >= 0 ? `${baseId}-opt-${activeIndex}` : undefined
+        }
+        placeholder="Search…"
+        value={input}
+        onChange={(e) => {
+          setInput(e.target.value);
+          setOpen(true);
+          setActiveIndex(-1);
+        }}
+        onKeyDown={onKeyDown}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        className="w-full rounded-md border border-sc-border bg-sc-panel px-4 py-3 text-base shadow-sm focus:border-sc-accent focus:ring-0"
       />
-      {showSuggestions && suggestions.length > 0 && (
-        <ul className="search-box__suggestions" id="search-suggestions" role="listbox">
-          {suggestions.map((suggestion) => (
-            <li key={suggestion.keyphrase} role="option" aria-selected={suggestion.keyphrase === draft}>
-              <button type="button" onMouseDown={() => handleSuggestionClick(suggestion.keyphrase)}>
-                {suggestion.keyphrase}
-              </button>
+      {open && suggestions.length > 0 && (
+        <ul
+          id={listboxId}
+          role="listbox"
+          aria-label="Search suggestions"
+          className="absolute left-0 right-0 top-full z-10 mt-1 max-h-72 overflow-auto rounded-md border border-sc-border bg-sc-panel shadow-lg"
+        >
+          {suggestions.map((s, i) => (
+            <li
+              key={s.text}
+              id={`${baseId}-opt-${i}`}
+              role="option"
+              aria-selected={i === activeIndex}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onSuggestionSelect(s);
+                setOpen(false);
+              }}
+              className={`cursor-pointer px-4 py-2 text-sm ${
+                i === activeIndex ? 'bg-slate-100' : ''
+              }`}
+            >
+              {s.text}
             </li>
           ))}
         </ul>
       )}
-    </form>
+    </div>
   );
 }

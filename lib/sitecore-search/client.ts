@@ -1,79 +1,59 @@
-/**
- * Reads and validates Sitecore Search / Cloud SDK configuration from
- * environment variables. Nothing else in this repo reads `process.env`
- * directly for Sitecore Search settings — everything goes through here,
- * so there's exactly one place to update if a variable name changes.
- */
-
-export interface SitecoreSearchRuntimeConfig {
-  sitecoreEdgeContextId: string;
+export type SitecoreSearchConfig = {
+  edgeContextId: string;
   siteName: string;
-  entity: string;
   widgetId: string;
-  /** Name of the Suggestion Block configured in Sitecore Search (CEC), used for keyphrase suggestions. */
-  suggestionBlockName: string;
-  language: string;
-  country: string;
-  pageSize: number;
+  entity: string;
+  suggestionBlock: string;
+  enabled: boolean;
+};
+
+function read(name: string): string | undefined {
+  const v =
+    process.env[`SITECORE_SEARCH_${name}`] ??
+    process.env[`NEXT_PUBLIC_SITECORE_SEARCH_${name}`];
+  return v && v.trim() ? v.trim() : undefined;
 }
 
-export class SitecoreSearchConfigError extends Error {
-  constructor(missingVars: string[]) {
-    super(
-      `Sitecore Search is not configured. Missing environment variable(s): ${missingVars.join(
-        ', ',
-      )}. Copy .env.example to .env.local and fill in the values from Sitecore Cloud Portal / the Search CEC.`,
-    );
-    this.name = 'SitecoreSearchConfigError';
-  }
-}
+export function getSearchConfig(): SitecoreSearchConfig {
+  const edgeContextId = read('EDGE_CONTEXT_ID');
+  const siteName = read('SITE_NAME');
+  const widgetId = read('WIDGET_ID');
+  const entity = read('ENTITY');
+  const suggestionBlock = read('SUGGESTION_BLOCK') ?? 'default';
 
-function readConfig(): SitecoreSearchRuntimeConfig {
-  const sitecoreEdgeContextId = process.env.NEXT_PUBLIC_SITECORE_EDGE_CONTEXT_ID ?? '';
-  const siteName = process.env.NEXT_PUBLIC_SITECORE_SITE_NAME ?? '';
-  const widgetId = process.env.NEXT_PUBLIC_SITECORE_SEARCH_WIDGET_ID ?? '';
-
-  const missing: string[] = [];
-  if (!sitecoreEdgeContextId) missing.push('NEXT_PUBLIC_SITECORE_EDGE_CONTEXT_ID');
-  if (!siteName) missing.push('NEXT_PUBLIC_SITECORE_SITE_NAME');
-  if (!widgetId) missing.push('NEXT_PUBLIC_SITECORE_SEARCH_WIDGET_ID');
-
-  if (missing.length > 0) {
-    throw new SitecoreSearchConfigError(missing);
-  }
-
-  const pageSizeRaw = process.env.NEXT_PUBLIC_SITECORE_SEARCH_PAGE_SIZE;
-  const pageSize = pageSizeRaw ? Number.parseInt(pageSizeRaw, 10) : 12;
+  const enabled = Boolean(edgeContextId && siteName && widgetId && entity);
 
   return {
-    sitecoreEdgeContextId,
-    siteName,
-    entity: process.env.NEXT_PUBLIC_SITECORE_SEARCH_ENTITY ?? 'content',
-    widgetId,
-    suggestionBlockName: process.env.NEXT_PUBLIC_SITECORE_SEARCH_SUGGESTION_BLOCK ?? 'title_context_aware',
-    language: process.env.NEXT_PUBLIC_SITECORE_SEARCH_LANGUAGE ?? 'en',
-    country: process.env.NEXT_PUBLIC_SITECORE_SEARCH_COUNTRY ?? 'us',
-    pageSize: Number.isFinite(pageSize) && pageSize > 0 ? pageSize : 12,
+    edgeContextId: edgeContextId ?? '',
+    siteName: siteName ?? '',
+    widgetId: widgetId ?? '',
+    entity: entity ?? '',
+    suggestionBlock,
+    enabled,
   };
 }
 
-/**
- * Returns the validated runtime config, or throws `SitecoreSearchConfigError`
- * listing exactly which environment variables are missing.
- */
-export function getSitecoreSearchConfig(): SitecoreSearchRuntimeConfig {
-  return readConfig();
+export class SitecoreSearchConfigError extends Error {}
+
+export function assertSearchConfigured(): SitecoreSearchConfig {
+  const cfg = getSearchConfig();
+  if (!cfg.enabled) {
+    const missing = (
+      [
+        ['EDGE_CONTEXT_ID', cfg.edgeContextId],
+        ['SITE_NAME', cfg.siteName],
+        ['WIDGET_ID', cfg.widgetId],
+        ['ENTITY', cfg.entity],
+      ] as const
+    )
+      .filter(([, v]) => !v)
+      .map(([k]) => k);
+    throw new SitecoreSearchConfigError(
+      `Sitecore Search is not configured. Missing: ${missing.join(', ')}. See .env.example.`,
+    );
+  }
+  return cfg;
 }
 
-/**
- * Non-throwing check, used by the UI layer to decide whether to call the
- * real Sitecore Search API or fall back to local demo data.
- */
-export function isSitecoreSearchConfigured(): boolean {
-  try {
-    readConfig();
-    return true;
-  } catch {
-    return false;
-  }
-}
+export const getSitecoreSearchConfig = getSearchConfig;
+export const isSitecoreSearchConfigured = () => getSearchConfig().enabled;

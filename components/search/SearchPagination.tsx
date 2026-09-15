@@ -1,59 +1,45 @@
 'use client';
 
-export interface SearchPaginationProps {
+type Props = {
   page: number;
-  totalPages: number;
+  pageSize: number;
+  total: number;
   onPageChange: (page: number) => void;
-}
+};
 
-/** Returns a compact page list with `null` gaps rendered as an ellipsis. */
-function buildPageList(page: number, totalPages: number): (number | null)[] {
-  const pages = new Set<number>([1, totalPages, page, page - 1, page + 1]);
-  const sorted = [...pages].filter((p) => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+export function SearchPagination({
+  page,
+  pageSize,
+  total,
+  onPageChange,
+}: Props) {
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  if (totalPages <= 1) return null;
 
-  const result: (number | null)[] = [];
-  let prev = 0;
-  for (const p of sorted) {
-    if (prev && p - prev > 1) result.push(null);
-    result.push(p);
-    prev = p;
-  }
-  return result;
-}
-
-export default function SearchPagination({ page, totalPages, onPageChange }: SearchPaginationProps) {
-  if (totalPages <= 1) {
-    return null;
-  }
-
-  const pageList = buildPageList(page, totalPages);
+  const btn =
+    'rounded-md border border-sc-border bg-sc-panel px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40 hover:bg-slate-50';
 
   return (
-    <nav className="search-pagination" aria-label="Search results pages">
-      <button type="button" disabled={page <= 1} onClick={() => onPageChange(page - 1)} aria-label="Previous page">
-        ‹
-      </button>
-      {pageList.map((p, i) =>
-        p === null ? (
-          <span key={`gap-${i}`}>…</span>
-        ) : (
-          <button
-            key={p}
-            type="button"
-            aria-current={p === page}
-            onClick={() => onPageChange(p)}
-          >
-            {p}
-          </button>
-        ),
-      )}
+    <nav
+      aria-label="Search results pagination"
+      className="mt-6 flex items-center justify-between"
+    >
       <button
-        type="button"
+        className={btn}
+        disabled={page <= 1}
+        onClick={() => onPageChange(page - 1)}
+      >
+        ← Previous
+      </button>
+      <span className="text-sm text-sc-muted">
+        Page {page} of {totalPages}
+      </span>
+      <button
+        className={btn}
         disabled={page >= totalPages}
         onClick={() => onPageChange(page + 1)}
-        aria-label="Next page"
       >
-        ›
+        Next →
       </button>
     </nav>
   );

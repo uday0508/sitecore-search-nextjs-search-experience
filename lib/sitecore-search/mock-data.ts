@@ -1,83 +1,81 @@
-/**
- * Local, in-memory demo data. Used ONLY as a fallback when Sitecore Search
- * environment variables are not configured (see `client.ts`), so this
- * project is runnable and demoable (`npm run dev`) before anyone has real
- * Sitecore Search credentials.
- *
- * This module is never used once `isSitecoreSearchConfigured()` returns true.
- */
-import { SearchExperienceResult, SearchFacet, SearchQueryParams, SearchResultItem, SortChoice } from './types';
+import type { SearchExperienceResult, SearchState } from './types';
 
-const DEMO_ITEMS: SearchResultItem[] = Array.from({ length: 42 }, (_, i) => {
-  const categories = ['Guides', 'Blog', 'Product', 'Case Study'];
-  const category = categories[i % categories.length];
-  return {
-    id: `demo-${i + 1}`,
-    title: `${category} article #${i + 1}`,
-    description: `Sample description for demo result ${i + 1}. Replace this with real Sitecore Search data by configuring .env.local.`,
-    url: '#',
-    imageUrl: undefined,
-    attributes: { category },
-  };
-});
-
-const DEMO_FACETS: SearchFacet[] = [
+const ALL_ITEMS = [
   {
-    name: 'category',
-    label: 'Category',
-    values: [
-      { id: 'guides', label: 'Guides', count: 11 },
-      { id: 'blog', label: 'Blog', count: 11 },
-      { id: 'product', label: 'Product', count: 10 },
-      { id: 'case-study', label: 'Case Study', count: 10 },
-    ],
+    id: '1',
+    title: 'Getting started with Sitecore Search',
+    description: 'An introduction to Sitecore Search and the Cloud SDK.',
+    url: '/docs/search/getting-started',
+  },
+  {
+    id: '2',
+    title: 'Sitecore Search facets',
+    description: 'How to model and render facets in a Next.js app.',
+    url: '/docs/search/facets',
+  },
+  {
+    id: '3',
+    title: 'Sitecore Search events',
+    description: 'Track pageView, widgetItemClick, and entityView.',
+    url: '/docs/search/events',
+  },
+  {
+    id: '4',
+    title: 'SitecoreAI and XM Cloud',
+    description: 'How Sitecore Search fits into the SitecoreAI stack.',
+    url: '/docs/sitecoreai',
+  },
+  {
+    id: '5',
+    title: 'Next.js App Router patterns',
+    description: 'RSC, route handlers, and streaming for content sites.',
+    url: '/docs/nextjs/app-router',
+  },
+  {
+    id: '6',
+    title: 'Cloud SDK reference',
+    description: 'The @sitecore-cloudsdk packages and their APIs.',
+    url: '/docs/sdk',
   },
 ];
 
-const DEMO_SORT_CHOICES: SortChoice[] = [
-  { name: 'title', label: 'Title (A–Z)', order: 'asc' },
-  { name: 'title', label: 'Title (Z–A)', order: 'desc' },
-];
+export function getMockResult(state: SearchState): SearchExperienceResult {
+  const q = state.keyphrase.toLowerCase().trim();
+  const localeTag = `${state.locale.language}-${state.locale.country}`;
 
-/** Simulates network latency so loading states are visible in the demo. */
-function delay(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+  const filtered = q
+    ? ALL_ITEMS.filter(
+        (i) =>
+          i.title.toLowerCase().includes(q) ||
+          i.description.toLowerCase().includes(q),
+      )
+    : ALL_ITEMS;
 
-export async function fetchMockSearchResults(params: SearchQueryParams): Promise<SearchExperienceResult> {
-  await delay(250);
+  // Simulate locale-scoped results: append locale to titles in non-default locales
+  const localized =
+    localeTag === 'en-us'
+      ? filtered
+      : filtered.map((i) => ({ ...i, title: `[${localeTag}] ${i.title}` }));
 
-  let items = DEMO_ITEMS;
-
-  if (params.keyphrase.trim()) {
-    const needle = params.keyphrase.trim().toLowerCase();
-    items = items.filter((item) => item.title.toLowerCase().includes(needle));
-  }
-
-  const selectedCategories = params.selectedFacets.category;
-  if (selectedCategories?.length) {
-    items = items.filter((item) => selectedCategories.includes(String(item.attributes.category).toLowerCase().replace(' ', '-')));
-  }
-
-  if (params.sortName === 'title') {
-    items = [...items].sort((a, b) =>
-      params.sortOrder === 'desc' ? b.title.localeCompare(a.title) : a.title.localeCompare(b.title),
-    );
-  }
-
-  const totalItems = items.length;
-  const start = (params.page - 1) * params.itemsPerPage;
-  const pageItems = items.slice(start, start + params.itemsPerPage);
+  const start = (state.page - 1) * state.pageSize;
+  const items = localized.slice(start, start + state.pageSize);
 
   return {
-    items: pageItems,
-    totalItems,
-    facets: DEMO_FACETS,
-    sortChoices: DEMO_SORT_CHOICES,
-    suggestions: params.keyphrase.trim()
-      ? DEMO_ITEMS.filter((item) => item.title.toLowerCase().includes(params.keyphrase.trim().toLowerCase()))
+    items,
+    total: localized.length,
+    page: state.page,
+    pageSize: state.pageSize,
+    facets: [],
+    sortChoices: [
+      { name: 'relevance', label: 'Relevance' },
+      { name: 'title_asc', label: 'Title (A–Z)' },
+      { name: 'title_desc', label: 'Title (Z–A)' },
+    ],
+    suggestions: q
+      ? localized
+          .filter((i) => i.title.toLowerCase().includes(q))
           .slice(0, 5)
-          .map((item) => ({ keyphrase: item.title }))
+          .map((i) => ({ text: i.title, freq: 1 }))
       : [],
   };
 }

@@ -2,16 +2,19 @@ import Link from 'next/link';
 
 export default function HomePage() {
   return (
-    <div>
-      <h1>Sitecore Search — Next.js Search Experience</h1>
-      <p>
-        A reusable App Router search experience built on the Sitecore Search Cloud SDK. See{' '}
-        <Link href="/search">/search</Link> for the live demo.
+    <main className="mx-auto max-w-3xl px-6 py-16">
+      <h1 className="text-3xl font-semibold tracking-tight">
+        Sitecore Search — Next.js reference
+      </h1>
+      <p className="mt-3 text-sc-muted">
+        A production-grade Sitecore Search experience on Next.js App Router.
       </p>
-      <p>
-        Without <code>.env.local</code> configured, the page runs on local demo data so you can explore the UI
-        immediately — see <code>.env.example</code> and the README for how to connect a real Sitecore Search tenant.
-      </p>
-    </div>
+      <Link
+        href="/search?q=sitecore"
+        className="mt-6 inline-block rounded-md bg-sc-accent px-4 py-2 text-white hover:opacity-90"
+      >
+        Go to search →
+      </Link>
+    </main>
   );
 }

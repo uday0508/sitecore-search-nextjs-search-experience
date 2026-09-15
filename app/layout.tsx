@@ -1,18 +1,18 @@
-import type { Metadata } from 'next';
-import CloudSDKProvider from '@/components/CloudSDKProvider';
+import type { ReactNode } from 'react';
 import './globals.css';
+import { CloudSDKProvider } from '@/components/CloudSDKProvider';
 
-export const metadata: Metadata = {
-  title: 'Sitecore Search — Next.js Search Experience',
-  description: 'Reference Next.js App Router search experience built on the Sitecore Search Cloud SDK.',
+export const metadata = {
+  title: 'Sitecore Search — Next.js reference',
+  description:
+    'A production-grade Sitecore Search experience built on Next.js App Router.',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body>
-        <CloudSDKProvider />
-        <main>{children}</main>
+      <body className="min-h-screen bg-sc-bg text-sc-text antialiased">
+        <CloudSDKProvider>{children}</CloudSDKProvider>
       </body>
     </html>
   );

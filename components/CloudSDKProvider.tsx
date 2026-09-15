@@ -1,43 +1,37 @@
 'use client';
 
-/**
- * Initializes the Sitecore Cloud SDK (events + search packages) once, on
- * mount. Rendered from `app/layout.tsx` so every page gets a single
- * initialized SDK instance.
- *
- * Renders nothing when Sitecore Search isn't configured, so the rest of
- * the app (including the demo/mock data path) works without credentials.
- *
- * @see https://doc.sitecore.com/sdk/en/developers/latest/cloud-sdk/install-and-initialize-the-cloud-sdk.html
- */
-import { useEffect } from 'react';
-import { CloudSDK } from '@sitecore-cloudsdk/core/browser';
-import '@sitecore-cloudsdk/events/browser';
-import '@sitecore-cloudsdk/search/browser';
-import { getSitecoreSearchConfig, isSitecoreSearchConfigured } from '@/lib/sitecore-search/client';
+import { useEffect, type ReactNode } from 'react';
 
-export default function CloudSDKProvider() {
+export function CloudSDKProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
-    if (!isSitecoreSearchConfigured()) {
-      console.debug('[sitecore-search] Skipping Cloud SDK init — see .env.example for required variables.');
-      return;
-    }
+    let cancelled = false;
 
-    const config = getSitecoreSearchConfig();
+    (async () => {
+      const res = await fetch('/api/config', { cache: 'no-store' });
+      if (!res.ok) return;
+      const cfg = await res.json();
+      if (cancelled || !cfg.enabled) return;
 
-    try {
+      const [{ CloudSDK }] = await Promise.all([
+        import('@sitecore-cloudsdk/core/browser'),
+        import('@sitecore-cloudsdk/events/browser'),
+        import('@sitecore-cloudsdk/search/browser'),
+      ]);
+
       CloudSDK({
-        sitecoreEdgeContextId: config.sitecoreEdgeContextId,
-        siteName: config.siteName,
+        sitecoreEdgeContextId: cfg.sitecoreEdgeContextId,
+        siteName: cfg.siteName,
         enableBrowserCookie: true,
       })
         .addEvents()
         .addSearch()
         .initialize();
-    } catch (error) {
-      console.debug('[sitecore-search] Cloud SDK init failed', error);
-    }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  return null;
+  return <>{children}</>;
 }

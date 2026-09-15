@@ -1,164 +1,223 @@
-'use client';
-
-/**
- * Thin wrapper around Sitecore Search / Cloud SDK event tracking.
- *
- * Components call these functions instead of importing the SDK's event
- * functions directly, for the same reason as `search.ts`: one place to
- * update if the SDK's event API changes, and components stay testable
- * without the SDK.
- *
- * The real SDK event functions take a single, fairly rich params object
- * (pathname, a structured `entity`/`request`, position indices, etc.) —
- * richer than the "just pass some IDs" shape you might guess from the docs
- * prose. The types imported below come straight from the SDK's own
- * `events/interfaces` module, so this file only compiles if it matches
- * what the SDK actually expects.
- *
- * All calls are fire-and-forget and swallow errors (logged via
- * `console.debug`) — a tracking failure should never break the UI.
- *
- * @see https://doc.sitecore.com/sdk/en/developers/latest/cloud-sdk/set-up-view-events.html
- * @see https://doc.sitecore.com/sdk/en/developers/latest/cloud-sdk/facets.html
- */
-import { pageView } from '@sitecore-cloudsdk/events/browser';
-import {
-  entityView,
-  widgetFacetClick,
-  widgetItemClick,
-  widgetSuggestionClick,
-  type FacetFilterEventParams,
-  type SearchEventEntity,
-  type SearchEventRequest,
-  type SuggestionFilterEventParams,
+import type { SearchState } from './types';
+import type {
+  WidgetItemClickEventParams,
+  WidgetFacetClickEventParams,
+  WidgetSuggestionClickEventParams,
+  WidgetViewEventParams,
+  WidgetNavigationClickEventParams,
+  EntityViewEventParams,
 } from '@sitecore-cloudsdk/search/browser';
-import { isSitecoreSearchConfigured } from './client';
 
-function currentPathname(): string {
-  return typeof window === 'undefined' ? '/' : window.location.pathname;
+let consentGranted = false;
+export function setSearchConsent(granted: boolean) {
+  consentGranted = granted;
 }
 
-function safeTrack(label: string, fn: () => Promise<unknown>): void {
-  if (!isSitecoreSearchConfigured()) return;
-  fn().catch((error) => console.debug(`[sitecore-search] ${label} failed`, error));
+async function loadEventsSdk() {
+  return import('@sitecore-cloudsdk/events/browser');
 }
 
-/** A snapshot of the current search request, used to populate event payloads. */
-export interface SearchRequestSnapshot {
-  keyphrase?: string;
-  pageNumber: number;
-  pageSize: number;
+async function loadSearchSdk() {
+  return import('@sitecore-cloudsdk/search/browser');
+}
+
+function gated<T extends (...args: any[]) => any>(fn: T): T {
+  return ((...args: Parameters<T>) => {
+    if (!consentGranted) return;
+    return fn(...args);
+  }) as T;
+}
+
+// ---- Page view (from events package) ----
+
+export const trackPageView = gated(async (state: SearchState) => {
+  const { pageView } = await loadEventsSdk();
+  // FIXED: pageView with searchData for Sitecore Search correlation [citation:4][citation:9]
+  pageView({
+    page: 'search',
+    channel: 'WEB',
+    language: 'en',
+    searchData: {
+      value: {
+        keyword: state.keyphrase,
+        page: state.page,
+        size: state.pageSize,
+      },
+    },
+  });
+});
+
+// ---- Widget view (fires when results render) ----
+
+export type TrackWidgetViewParams = {
+  widgetId: string;
+  pathname: string;
+  keyword: string;
+  numResults: number;
   totalResults: number;
-}
+  numRequested: number;
+  items: Array<{ id: string; entity?: string }>;
+};
 
-function toSearchEventRequest(snapshot: SearchRequestSnapshot): SearchEventRequest {
-  return {
-    keyword: snapshot.keyphrase,
-    pageNumber: snapshot.pageNumber,
-    pageSize: snapshot.pageSize,
-    totalResults: snapshot.totalResults,
-  };
-}
+export const trackWidgetView = gated(
+  async (params: TrackWidgetViewParams) => {
+    const { widgetView } = await loadSearchSdk();
 
-/** Sends a VIEW event when the search page loads. */
-export function trackSearchPageView(): void {
-  safeTrack('pageView', () => pageView({ page: 'search' }));
-}
+    const eventData: WidgetViewEventParams = {
+      request: {
+        keyword: params.keyword,
+        numResults: params.numResults,
+        totalResults: params.totalResults,
+        numRequested: params.numRequested,
+      },
+      entities: params.items.map((item) => ({
+        entity: item.entity ?? 'content',
+        id: item.id,
+      })),
+      pathname: params.pathname,
+      widgetId: params.widgetId,
+    };
 
-export interface TrackResultClickParams {
-  widgetId: string;
-  entityId: string;
-  entityType: string;
-  /** 1-based position of this item within the full result set. */
+    widgetView(eventData);
+  },
+);
+
+// ---- Item click ----
+
+export type TrackItemClickParams = {
+  pathname: string;
   itemPosition: number;
-  request: SearchRequestSnapshot;
-}
-
-/** Sends a click event when a visitor selects a search result. */
-export function trackResultClick(params: TrackResultClickParams): void {
-  const entity: SearchEventEntity = { id: params.entityId, entity: params.entityType };
-  safeTrack('widgetItemClick', () =>
-    widgetItemClick({
-      pathname: currentPathname(),
-      widgetId: params.widgetId,
-      entity,
-      itemPosition: params.itemPosition,
-      request: toSearchEventRequest(params.request),
-    }),
-  );
-}
-
-export interface TrackFacetClickParams {
-  widgetId: string;
-  facetName: string;
-  facetValueId: string;
-  facetValueLabel: string;
-  /** 0-based index of this facet within the response's facet list. */
-  facetPosition: number;
-  /** 0-based index of this value within the facet's value list. */
-  valuePosition: number;
-  request: SearchRequestSnapshot;
-}
-
-/** Sends a click event when a visitor applies (or removes) a facet filter. */
-export function trackFacetClick(params: TrackFacetClickParams): void {
-  const filter: FacetFilterEventParams = {
-    name: params.facetName,
-    title: params.facetName,
-    value: params.facetValueId,
-    valuePosition: params.valuePosition,
-    displayName: params.facetValueLabel,
-    facetPosition: params.facetPosition,
-  };
-  safeTrack('widgetFacetClick', () =>
-    widgetFacetClick({
-      pathname: currentPathname(),
-      widgetId: params.widgetId,
-      filters: [filter],
-      request: toSearchEventRequest(params.request),
-    }),
-  );
-}
-
-export interface TrackSuggestionClickParams {
-  widgetId: string;
-  suggestionBlockName: string;
-  keyphrase: string;
-  /** 0-based index of this suggestion within the suggestions list. */
-  valuePosition: number;
-  request: SearchRequestSnapshot;
-}
-
-/** Sends a click event when a visitor selects a search suggestion. */
-export function trackSuggestionClick(params: TrackSuggestionClickParams): void {
-  const filter: SuggestionFilterEventParams = {
-    name: params.suggestionBlockName,
-    title: params.suggestionBlockName,
-    value: params.keyphrase,
-    valuePosition: params.valuePosition,
-    displayName: params.keyphrase,
-  };
-  safeTrack('widgetSuggestionClick', () =>
-    widgetSuggestionClick({
-      pathname: currentPathname(),
-      widgetId: params.widgetId,
-      filters: [filter],
-      request: toSearchEventRequest(params.request),
-    }),
-  );
-}
-
-export interface TrackEntityViewParams {
+  entity: string;
   entityId: string;
-  entityType: string;
-}
+  widgetId: string;
+  keyword: string;
+  numResults: number;
+  totalResults: number;
+  numRequested: number;
+};
 
-/** Sends an entity view event, e.g. when a result's detail content is shown. */
-export function trackEntityView(params: TrackEntityViewParams): void {
-  safeTrack('entityView', () =>
-    entityView({
-      pathname: currentPathname(),
-      entity: { id: params.entityId, entity: params.entityType },
-    }),
-  );
-}
+export const trackItemClick = gated(
+  async (params: TrackItemClickParams) => {
+    const { widgetItemClick } = await loadSearchSdk();
+
+    const eventData: WidgetItemClickEventParams = {
+      entity: { entity: params.entity, id: params.entityId },
+      pathname: params.pathname,
+      widgetId: params.widgetId,
+      itemPosition: params.itemPosition,
+      request: {
+        keyword: params.keyword,
+        numResults: params.numResults,
+        totalResults: params.totalResults,
+        numRequested: params.numRequested,
+      },
+    };
+
+    widgetItemClick(eventData);
+  },
+);
+
+// ---- Facet click ----
+
+export type TrackFacetClickParams = {
+  facetName: string;
+  facetValue: string;
+  widgetId: string;
+  keyword: string;
+  pathname: string;
+};
+
+export const trackFacetClick = gated(
+  async (params: TrackFacetClickParams) => {
+    const { widgetFacetClick } = await loadSearchSdk();
+
+    const eventData: WidgetFacetClickEventParams = {
+      filters: [
+        {
+          displayName: params.facetName,
+          facetPosition: 0,
+          name: params.facetName,
+          title: params.facetName,
+          value: params.facetValue,
+          valuePosition: 0,
+        },
+      ],
+      request: {
+        keyword: params.keyword,
+        numResults: 0,
+        totalResults: 0,
+        numRequested: 0,
+      },
+      pathname: params.pathname,
+      widgetId: params.widgetId,
+    };
+
+    widgetFacetClick(eventData);
+  },
+);
+
+// ---- Suggestion click ----
+
+export type TrackSuggestionClickParams = {
+  text: string;
+  widgetId: string;
+  keyword: string;
+  pathname: string;
+};
+
+export const trackSuggestionClick = gated(
+  async (params: TrackSuggestionClickParams) => {
+    const { widgetSuggestionClick } = await loadSearchSdk();
+
+    const eventData: WidgetSuggestionClickEventParams = {
+      request: { keyword: params.keyword },
+      pathname: params.pathname,
+      widgetId: params.widgetId,
+    };
+
+    widgetSuggestionClick(eventData);
+  },
+);
+
+// ---- Navigation click (pagination) ----
+
+export type TrackNavigationClickParams = {
+  widgetId: string;
+  pathname: string;
+  itemPosition: number;
+};
+
+export const trackNavigationClick = gated(
+  async (params: TrackNavigationClickParams) => {
+    const { widgetNavigationClick } = await loadSearchSdk();
+
+    const eventData: WidgetNavigationClickEventParams = {
+      widgetId: params.widgetId,
+      pathname: params.pathname,
+      itemPosition: params.itemPosition,
+    };
+
+    widgetNavigationClick(eventData);
+  },
+);
+
+// ---- Entity view ----
+
+export type TrackEntityViewParams = {
+  entity: string;
+  id: string;
+  pathname: string;
+};
+
+export const trackEntityView = gated(
+  async (params: TrackEntityViewParams) => {
+    const { entityView } = await loadSearchSdk();
+
+    const eventData: EntityViewEventParams = {
+      entity: { entity: params.entity, id: params.id },
+      pathname: params.pathname,
+    };
+
+    entityView(eventData);
+  },
+);

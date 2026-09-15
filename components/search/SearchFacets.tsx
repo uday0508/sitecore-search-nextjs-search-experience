@@ -1,35 +1,50 @@
 'use client';
 
-import { SearchFacet, SelectedFacets } from '@/lib/sitecore-search/types';
+import type { Facet } from '@/lib/sitecore-search/types';
 
-export interface SearchFacetsProps {
-  facets: SearchFacet[];
-  selectedFacets: SelectedFacets;
-  onToggle: (facetName: string, valueId: string) => void;
-}
+type Props = {
+  facets: Facet[];
+  selected: Record<string, string[]>;
+  onToggle: (name: string, value: string) => void;
+};
 
-export default function SearchFacets({ facets, selectedFacets, onToggle }: SearchFacetsProps) {
-  if (facets.length === 0) {
-    return null;
-  }
+export function SearchFacets({ facets, selected, onToggle }: Props) {
+  if (!facets.length) return null;
 
   return (
-    <aside className="search-facets" aria-label="Filter results">
+    <div className="space-y-6">
       {facets.map((facet) => (
-        <fieldset key={facet.name}>
-          <h3>{facet.label}</h3>
-          {facet.values.map((value) => {
-            const checked = selectedFacets[facet.name]?.includes(value.id) ?? false;
-            return (
-              <label key={value.id}>
-                <input type="checkbox" checked={checked} onChange={() => onToggle(facet.name, value.id)} />
-                {value.label}
-                {typeof value.count === 'number' && <span> ({value.count})</span>}
-              </label>
-            );
-          })}
+        <fieldset key={facet.name} className="border-0 p-0">
+          <legend className="mb-2 text-sm font-semibold uppercase tracking-wide text-sc-muted">
+            {facet.label}
+          </legend>
+          <div className="space-y-1">
+            {facet.values.map((v) => {
+              const checked =
+                selected[facet.name]?.includes(v.value) ?? false;
+              return (
+                <label
+                  key={v.value}
+                  className="flex cursor-pointer items-center gap-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => onToggle(facet.name, v.value)}
+                    className="h-4 w-4 rounded border-sc-border text-sc-accent focus:ring-0"
+                  />
+                  <span>
+                    {v.label}
+                    {typeof v.count === 'number' && (
+                      <span className="ml-1 text-sc-muted">({v.count})</span>
+                    )}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
         </fieldset>
       ))}
-    </aside>
+    </div>
   );
 }

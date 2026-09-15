@@ -1,51 +1,62 @@
 'use client';
 
-import { SearchResultItem } from '@/lib/sitecore-search/types';
+import type { ResultItem } from '@/lib/sitecore-search/types';
 
-export interface SearchResultsProps {
-  status: 'idle' | 'loading' | 'success' | 'empty' | 'error';
-  items: SearchResultItem[];
-  errorMessage?: string;
-  onResultClick: (item: SearchResultItem, index: number) => void;
-}
+type Props = {
+  loading: boolean;
+  error: string | null;
+  items: ResultItem[];
+  onResultClick: (item: ResultItem, position: number) => void;
+};
 
-export default function SearchResults({ status, items, errorMessage, onResultClick }: SearchResultsProps) {
-  if (status === 'loading') {
+export function SearchResults({
+  loading,
+  error,
+  items,
+  onResultClick,
+}: Props) {
+  if (error)
     return (
-      <div className="search-state" role="status" aria-live="polite">
-        Loading results…
-      </div>
+      <p role="alert" className="rounded-md bg-red-50 p-4 text-sm text-red-700">
+        Something went wrong: {error}
+      </p>
     );
-  }
 
-  if (status === 'error') {
+  if (loading)
     return (
-      <div className="search-state" role="alert">
-        <p>Something went wrong loading search results{errorMessage ? `: ${errorMessage}` : '.'}</p>
-      </div>
+      <p aria-live="polite" className="text-sm text-sc-muted">
+        Loading…
+      </p>
     );
-  }
 
-  if (status === 'empty') {
+  if (!items.length)
     return (
-      <div className="search-state">
-        <p>No results found. Try a different keyphrase or clear your filters.</p>
-      </div>
+      <p aria-live="polite" className="text-sm text-sc-muted">
+        No results. Try a different keyphrase.
+      </p>
     );
-  }
-
-  if (status === 'idle') {
-    return null;
-  }
 
   return (
-    <ul className="search-results">
-      {items.map((item, index) => (
-        <li key={item.id} className="search-result-card">
-          <a href={item.url ?? '#'} onClick={() => onResultClick(item, index)}>
-            <h3>{item.title}</h3>
+    <ul className="space-y-4">
+      {items.map((item, i) => (
+        <li
+          key={item.id}
+          className="rounded-lg border border-sc-border bg-sc-panel p-4 shadow-sm"
+        >
+          <a
+            href={item.url ?? '#'}
+            onClick={(e) => {
+              e.preventDefault();
+              onResultClick(item, i + 1);
+              if (item.url) window.location.href = item.url;
+            }}
+            className="text-lg font-semibold text-sc-text hover:text-sc-accent"
+          >
+            {item.title}
           </a>
-          {item.description && <p>{item.description}</p>}
+          {item.description && (
+            <p className="mt-1 text-sm text-sc-muted">{item.description}</p>
+          )}
         </li>
       ))}
     </ul>

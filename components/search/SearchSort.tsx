@@ -1,37 +1,27 @@
 'use client';
 
-import { SortChoice } from '@/lib/sitecore-search/types';
+import type { SortChoice } from '@/lib/sitecore-search/types';
 
-export interface SearchSortProps {
-  sortChoices: SortChoice[];
-  /** Currently selected choice, or undefined for relevance (no explicit sort). */
-  value?: Pick<SortChoice, 'name' | 'order'>;
-  onChange: (choice: SortChoice | undefined) => void;
-}
+type Props = {
+  choices: SortChoice[];
+  value?: string;
+  onChange: (value?: string) => void;
+};
 
-function choiceKey(choice: Pick<SortChoice, 'name' | 'order'>): string {
-  return `${choice.name}:${choice.order}`;
-}
-
-export default function SearchSort({ sortChoices, value, onChange }: SearchSortProps) {
-  if (sortChoices.length === 0) {
-    return null;
-  }
-
+export function SearchSort({ choices, value, onChange }: Props) {
+  if (!choices.length) return null;
   return (
-    <label>
-      Sort by{' '}
+    <label className="flex items-center gap-2 text-sm">
+      <span className="text-sc-muted">Sort:</span>
       <select
-        value={value ? choiceKey(value) : ''}
-        onChange={(event) => {
-          const choice = sortChoices.find((c) => choiceKey(c) === event.target.value);
-          onChange(choice);
-        }}
+        value={value ?? ''}
+        onChange={(e) => onChange(e.target.value || undefined)}
+        className="rounded-md border border-sc-border bg-sc-panel px-3 py-1.5 text-sm"
       >
-        <option value="">Relevance</option>
-        {sortChoices.map((choice) => (
-          <option key={choiceKey(choice)} value={choiceKey(choice)}>
-            {choice.label}
+        <option value="">Default</option>
+        {choices.map((c) => (
+          <option key={c.name} value={c.name}>
+            {c.label}
           </option>
         ))}
       </select>
