@@ -42,7 +42,9 @@ const ALL_ITEMS = TOPICS.map((title, i) => ({
 
 export function getMockResult(state: SearchState): SearchExperienceResult {
   const q = state.keyphrase.toLowerCase().trim();
-  const localeTag = `${state.locale.language}-${state.locale.country}`;
+
+  // Normalize the locale tag for display consistency
+  const localeTag = `${state.locale.language}-${state.locale.country}`.toLowerCase();
 
   const filtered = q
     ? ALL_ITEMS.filter(

@@ -60,14 +60,14 @@ export type SearchExperienceResult = {
   suggestions?: Suggestion[];
 };
 
-// Default state — includes locale now
+// Default state — used by url.ts and tests
 export const SEARCH_DEFAULTS: SearchState = {
   keyphrase: '',
   page: 1,
   pageSize: 12,
   sort: undefined,
   facets: {},
-  locale: { language: 'en', country: 'us' },
+  locale: { language: 'en', country: 'US' },
 };
 
 // Backward-compat alias for older test files

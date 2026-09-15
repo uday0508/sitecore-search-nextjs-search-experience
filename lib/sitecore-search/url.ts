@@ -1,22 +1,16 @@
 import type { SearchState, Locale } from './types';
+import { SEARCH_DEFAULTS } from './types';
 
-export const DEFAULT_LOCALE: Locale = { language: 'en', country: 'us' };
+export { SEARCH_DEFAULTS };
 
-export const SEARCH_DEFAULTS: SearchState = {
-  keyphrase: '',
-  page: 1,
-  pageSize: 12,
-  sort: undefined,
-  facets: {},
-  locale: DEFAULT_LOCALE,
-};
+export const DEFAULT_LOCALE: Locale = { language: 'en', country: 'US' };
 
 function parseLocale(raw: string | null): Locale {
   if (!raw) return DEFAULT_LOCALE;
   const [language, country] = raw.split('-');
   return {
-    language: language || DEFAULT_LOCALE.language,
-    country: country || DEFAULT_LOCALE.country,
+    language: (language || DEFAULT_LOCALE.language).toLowerCase(),
+    country: (country || DEFAULT_LOCALE.country).toUpperCase(),
   };
 }
 
@@ -66,10 +60,15 @@ export function serializeSearchState(state: SearchState): string {
   if (state.pageSize !== SEARCH_DEFAULTS.pageSize)
     params.set('size', String(state.pageSize));
   if (state.sort) params.set('sort', state.sort);
+
   const { language, country } = state.locale;
-  if (language !== DEFAULT_LOCALE.language || country !== DEFAULT_LOCALE.country) {
-    params.set('lang', `${language}-${country}`);
+  if (
+    language.toLowerCase() !== DEFAULT_LOCALE.language.toLowerCase() ||
+    country.toUpperCase() !== DEFAULT_LOCALE.country.toUpperCase()
+  ) {
+    params.set('lang', `${language.toLowerCase()}-${country.toUpperCase()}`);
   }
+
   for (const [name, values] of Object.entries(state.facets)) {
     for (const v of values) params.append(`f.${name}`, v);
   }

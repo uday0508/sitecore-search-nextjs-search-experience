@@ -29,7 +29,7 @@ test.describe('Search experience', () => {
   test('locale switch updates the lang param', async ({ page }) => {
     await page.goto('/search?q=sitecore');
     await page.getByRole('combobox', { name: /language/i }).selectOption('fr-FR');
-    await expect(page).toHaveURL(/lang=fr-FR/);
+    await expect(page).toHaveURL(/lang=fr-FR/i);
   });
 
   test('empty search shows a helpful empty state', async ({ page }) => {

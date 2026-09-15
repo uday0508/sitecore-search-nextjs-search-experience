@@ -3,11 +3,11 @@
 import type { Locale } from '@/lib/sitecore-search/types';
 
 const LOCALES: Array<{ value: string; label: string; locale: Locale }> = [
-  { value: 'en-US', label: 'English (US)', locale: { language: 'en', country: 'us' } },
-  { value: 'en-GB', label: 'English (UK)', locale: { language: 'en', country: 'gb' } },
-  { value: 'fr-FR', label: 'Français', locale: { language: 'fr', country: 'fr' } },
-  { value: 'de-DE', label: 'Deutsch', locale: { language: 'de', country: 'de' } },
-  { value: 'ja-JP', label: '日本語', locale: { language: 'ja', country: 'jp' } },
+  { value: 'en-US', label: 'English (US)', locale: { language: 'en', country: 'US' } },
+  { value: 'en-GB', label: 'English (UK)', locale: { language: 'en', country: 'GB' } },
+  { value: 'fr-FR', label: 'Français', locale: { language: 'fr', country: 'FR' } },
+  { value: 'de-DE', label: 'Deutsch', locale: { language: 'de', country: 'DE' } },
+  { value: 'ja-JP', label: '日本語', locale: { language: 'ja', country: 'JP' } },
 ];
 
 type Props = {
@@ -16,7 +16,7 @@ type Props = {
 };
 
 export function LocaleSwitch({ value, onChange }: Props) {
-  const current = `${value.language}-${value.country.toUpperCase()}`;
+  const current = `${value.language.toLowerCase()}-${value.country.toUpperCase()}`;
   return (
     <label className="flex items-center gap-2 text-sm">
       <span className="text-sc-muted">Language:</span>
