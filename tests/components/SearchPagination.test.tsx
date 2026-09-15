@@ -1,42 +1,64 @@
-import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
-import SearchPagination from '../../components/search/SearchPagination';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { SearchPagination } from '../../components/search/SearchPagination';
 
 describe('SearchPagination', () => {
   it('renders nothing when there is only one page', () => {
-    const { container } = render(<SearchPagination page={1} totalPages={1} onPageChange={vi.fn()} />);
+    const { container } = render(
+      <SearchPagination page={1} pageSize={12} total={5} onPageChange={() => {}} />,
+    );
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('disables the previous button on the first page and next button on the last page', () => {
-    render(<SearchPagination page={1} totalPages={3} onPageChange={vi.fn()} />);
-    expect(screen.getByLabelText('Previous page')).toBeDisabled();
-    expect(screen.getByLabelText('Next page')).not.toBeDisabled();
+  it('renders Previous / Next and page count', () => {
+    render(
+      <SearchPagination
+        page={2}
+        pageSize={12}
+        total={240}
+        onPageChange={() => {}}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /previous/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /next/i })).toBeEnabled();
+    expect(screen.getByText(/Page 2 of 20/)).toBeInTheDocument();
   });
 
-  it('calls onPageChange with the clicked page number', async () => {
-    const user = userEvent.setup();
-    const onPageChange = vi.fn();
-    render(<SearchPagination page={1} totalPages={3} onPageChange={onPageChange} />);
-
-    await user.click(screen.getByRole('button', { name: '3' }));
-
-    expect(onPageChange).toHaveBeenCalledWith(3);
+  it('disables Previous on the first page', () => {
+    render(
+      <SearchPagination
+        page={1}
+        pageSize={12}
+        total={240}
+        onPageChange={() => {}}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /previous/i })).toBeDisabled();
   });
 
-  it('calls onPageChange with page + 1 when next is clicked', async () => {
-    const user = userEvent.setup();
-    const onPageChange = vi.fn();
-    render(<SearchPagination page={2} totalPages={5} onPageChange={onPageChange} />);
-
-    await user.click(screen.getByLabelText('Next page'));
-
-    expect(onPageChange).toHaveBeenCalledWith(3);
+  it('disables Next on the last page', () => {
+    render(
+      <SearchPagination
+        page={20}
+        pageSize={12}
+        total={240}
+        onPageChange={() => {}}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /next/i })).toBeDisabled();
   });
 
-  it('marks the current page with aria-current', () => {
-    render(<SearchPagination page={2} totalPages={5} onPageChange={vi.fn()} />);
-    expect(screen.getByRole('button', { name: '2' })).toHaveAttribute('aria-current', 'true');
+  it('calls onPageChange with the next page', () => {
+    const onChange = vi.fn();
+    render(
+      <SearchPagination
+        page={3}
+        pageSize={12}
+        total={240}
+        onPageChange={onChange}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    expect(onChange).toHaveBeenCalledWith(4);
   });
 });

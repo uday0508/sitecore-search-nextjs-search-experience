@@ -1,77 +1,86 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { getSitecoreSearchConfig, isSitecoreSearchConfigured, SitecoreSearchConfigError } from '../../lib/sitecore-search/client';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import {
+  getSearchConfig,
+  getSitecoreSearchConfig,
+  isSitecoreSearchConfigured,
+  assertSearchConfigured,
+  SitecoreSearchConfigError,
+} from '../../lib/sitecore-search/client';
 
 const ENV_KEYS = [
-  'NEXT_PUBLIC_SITECORE_EDGE_CONTEXT_ID',
-  'NEXT_PUBLIC_SITECORE_SITE_NAME',
+  'SITECORE_SEARCH_EDGE_CONTEXT_ID',
+  'SITECORE_SEARCH_SITE_NAME',
+  'SITECORE_SEARCH_WIDGET_ID',
+  'SITECORE_SEARCH_ENTITY',
+  'SITECORE_SEARCH_SUGGESTION_BLOCK',
+  'NEXT_PUBLIC_SITECORE_SEARCH_EDGE_CONTEXT_ID',
+  'NEXT_PUBLIC_SITECORE_SEARCH_SITE_NAME',
   'NEXT_PUBLIC_SITECORE_SEARCH_WIDGET_ID',
   'NEXT_PUBLIC_SITECORE_SEARCH_ENTITY',
-  'NEXT_PUBLIC_SITECORE_SEARCH_PAGE_SIZE',
+  'NEXT_PUBLIC_SITECORE_SEARCH_SUGGESTION_BLOCK',
 ] as const;
 
-const originalEnv: Record<string, string | undefined> = {};
+function clearEnv() {
+  for (const k of ENV_KEYS) delete process.env[k];
+}
 
-beforeEach(() => {
-  for (const key of ENV_KEYS) {
-    originalEnv[key] = process.env[key];
-    delete process.env[key];
-  }
-});
+describe('sitecore-search/client', () => {
+  beforeEach(clearEnv);
+  afterEach(clearEnv);
 
-afterEach(() => {
-  for (const key of ENV_KEYS) {
-    if (originalEnv[key] === undefined) delete process.env[key];
-    else process.env[key] = originalEnv[key];
-  }
-});
-
-describe('getSitecoreSearchConfig', () => {
-  it('throws SitecoreSearchConfigError listing missing variables', () => {
-    expect(() => getSitecoreSearchConfig()).toThrow(SitecoreSearchConfigError);
-    try {
-      getSitecoreSearchConfig();
-    } catch (error) {
-      expect((error as Error).message).toContain('NEXT_PUBLIC_SITECORE_EDGE_CONTEXT_ID');
-      expect((error as Error).message).toContain('NEXT_PUBLIC_SITECORE_SITE_NAME');
-      expect((error as Error).message).toContain('NEXT_PUBLIC_SITECORE_SEARCH_WIDGET_ID');
-    }
-  });
-
-  it('returns a valid config with defaults applied when required vars are set', () => {
-    process.env.NEXT_PUBLIC_SITECORE_EDGE_CONTEXT_ID = 'ctx-123';
-    process.env.NEXT_PUBLIC_SITECORE_SITE_NAME = 'my-site';
-    process.env.NEXT_PUBLIC_SITECORE_SEARCH_WIDGET_ID = 'rfkid_7';
-
-    const config = getSitecoreSearchConfig();
-
-    expect(config.sitecoreEdgeContextId).toBe('ctx-123');
-    expect(config.siteName).toBe('my-site');
-    expect(config.widgetId).toBe('rfkid_7');
-    expect(config.suggestionBlockName).toBe('title_context_aware'); // default
-    expect(config.entity).toBe('content'); // default
-    expect(config.pageSize).toBe(12); // default
-  });
-
-  it('respects a custom page size', () => {
-    process.env.NEXT_PUBLIC_SITECORE_EDGE_CONTEXT_ID = 'ctx-123';
-    process.env.NEXT_PUBLIC_SITECORE_SITE_NAME = 'my-site';
-    process.env.NEXT_PUBLIC_SITECORE_SEARCH_WIDGET_ID = 'rfkid_7';
-    process.env.NEXT_PUBLIC_SITECORE_SEARCH_PAGE_SIZE = '24';
-
-    expect(getSitecoreSearchConfig().pageSize).toBe(24);
-  });
-});
-
-describe('isSitecoreSearchConfigured', () => {
-  it('returns false when required vars are missing', () => {
+  it('reports disabled when no env vars are set', () => {
+    const cfg = getSearchConfig();
+    expect(cfg.enabled).toBe(false);
     expect(isSitecoreSearchConfigured()).toBe(false);
   });
 
-  it('returns true when required vars are present', () => {
-    process.env.NEXT_PUBLIC_SITECORE_EDGE_CONTEXT_ID = 'ctx-123';
-    process.env.NEXT_PUBLIC_SITECORE_SITE_NAME = 'my-site';
-    process.env.NEXT_PUBLIC_SITECORE_SEARCH_WIDGET_ID = 'rfkid_7';
+  it('reports enabled when all required server env vars are set', () => {
+    process.env.SITECORE_SEARCH_EDGE_CONTEXT_ID = 'ctx-123';
+    process.env.SITECORE_SEARCH_SITE_NAME = 'my-site';
+    process.env.SITECORE_SEARCH_WIDGET_ID = 'widget-1';
+    process.env.SITECORE_SEARCH_ENTITY = 'content';
 
-    expect(isSitecoreSearchConfigured()).toBe(true);
+    const cfg = getSearchConfig();
+    expect(cfg.enabled).toBe(true);
+    expect(cfg.edgeContextId).toBe('ctx-123');
+    expect(cfg.siteName).toBe('my-site');
+    expect(cfg.widgetId).toBe('widget-1');
+    expect(cfg.entity).toBe('content');
+    expect(cfg.suggestionBlock).toBe('default');
+  });
+
+  it('falls back to NEXT_PUBLIC_ aliases', () => {
+    process.env.NEXT_PUBLIC_SITECORE_SEARCH_EDGE_CONTEXT_ID = 'pub-ctx';
+    process.env.NEXT_PUBLIC_SITECORE_SEARCH_SITE_NAME = 'pub-site';
+    process.env.NEXT_PUBLIC_SITECORE_SEARCH_WIDGET_ID = 'pub-widget';
+    process.env.NEXT_PUBLIC_SITECORE_SEARCH_ENTITY = 'pub-entity';
+
+    const cfg = getSearchConfig();
+    expect(cfg.enabled).toBe(true);
+    expect(cfg.edgeContextId).toBe('pub-ctx');
+    expect(cfg.siteName).toBe('pub-site');
+  });
+
+  it('assertSearchConfigured throws SitecoreSearchConfigError when disabled', () => {
+    expect(() => assertSearchConfigured()).toThrow(SitecoreSearchConfigError);
+  });
+
+  it('assertSearchConfigured returns config when enabled', () => {
+    process.env.SITECORE_SEARCH_EDGE_CONTEXT_ID = 'ctx';
+    process.env.SITECORE_SEARCH_SITE_NAME = 'site';
+    process.env.SITECORE_SEARCH_WIDGET_ID = 'widget';
+    process.env.SITECORE_SEARCH_ENTITY = 'content';
+
+    const cfg = assertSearchConfigured();
+    expect(cfg.widgetId).toBe('widget');
+  });
+
+  it('getSitecoreSearchConfig is an alias of getSearchConfig', () => {
+    process.env.SITECORE_SEARCH_EDGE_CONTEXT_ID = 'ctx';
+    process.env.SITECORE_SEARCH_SITE_NAME = 'site';
+    process.env.SITECORE_SEARCH_WIDGET_ID = 'widget';
+    process.env.SITECORE_SEARCH_ENTITY = 'content';
+
+    expect(getSitecoreSearchConfig().widgetId).toBe('widget');
   });
 });

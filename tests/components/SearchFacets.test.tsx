@@ -1,47 +1,55 @@
-import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
-import SearchFacets from '../../components/search/SearchFacets';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { SearchFacets } from '../../components/search/SearchFacets';
+import type { Facet } from '../../lib/sitecore-search/types';
 
-const facets = [
+const facets: Facet[] = [
   {
-    name: 'category',
-    label: 'Category',
+    name: 'type',
+    label: 'Content type',
     values: [
-      { id: 'guides', label: 'Guides', count: 5 },
-      { id: 'blog', label: 'Blog', count: 3 },
+      { value: 'doc', label: 'Documentation', count: 4 },
+      { value: 'blog', label: 'Blog', count: 2 },
     ],
   },
 ];
 
 describe('SearchFacets', () => {
-  it('renders nothing when there are no facets', () => {
-    const { container } = render(<SearchFacets facets={[]} selectedFacets={{}} onToggle={vi.fn()} />);
+  it('renders nothing when facets are empty', () => {
+    const { container } = render(
+      <SearchFacets facets={[]} selected={{}} onToggle={() => {}} />,
+    );
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('renders facet labels, values, and counts', () => {
-    render(<SearchFacets facets={facets} selectedFacets={{}} onToggle={vi.fn()} />);
-
-    expect(screen.getByText('Category')).toBeInTheDocument();
-    expect(screen.getByText(/Guides/)).toBeInTheDocument();
-    expect(screen.getByText(/\(5\)/)).toBeInTheDocument();
+  it('renders facet groups and values', () => {
+    render(
+      <SearchFacets facets={facets} selected={{}} onToggle={() => {}} />,
+    );
+    expect(screen.getByText('Content type')).toBeInTheDocument();
+    expect(screen.getByText(/Documentation/)).toBeInTheDocument();
+    expect(screen.getByText(/Blog/)).toBeInTheDocument();
   });
 
-  it('reflects selected facet values as checked', () => {
-    render(<SearchFacets facets={facets} selectedFacets={{ category: ['guides'] }} onToggle={vi.fn()} />);
-
-    expect(screen.getByRole('checkbox', { name: /Guides/ })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: /Blog/ })).not.toBeChecked();
+  it('marks selected values as checked', () => {
+    render(
+      <SearchFacets
+        facets={facets}
+        selected={{ type: ['doc'] }}
+        onToggle={() => {}}
+      />,
+    );
+    const checkboxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
+    expect(checkboxes[0].checked).toBe(true);
+    expect(checkboxes[1].checked).toBe(false);
   });
 
-  it('calls onToggle with the facet name and value id when clicked', async () => {
-    const user = userEvent.setup();
+  it('calls onToggle with facet name and value', () => {
     const onToggle = vi.fn();
-    render(<SearchFacets facets={facets} selectedFacets={{}} onToggle={onToggle} />);
-
-    await user.click(screen.getByRole('checkbox', { name: /Guides/ }));
-
-    expect(onToggle).toHaveBeenCalledWith('category', 'guides');
+    render(
+      <SearchFacets facets={facets} selected={{}} onToggle={onToggle} />,
+    );
+    fireEvent.click(screen.getAllByRole('checkbox')[0]);
+    expect(onToggle).toHaveBeenCalledWith('type', 'doc');
   });
 });

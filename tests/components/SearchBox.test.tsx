@@ -1,54 +1,82 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
-import SearchBox from '../../components/search/SearchBox';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { SearchBox } from '../../components/search/SearchBox';
 
 describe('SearchBox', () => {
-  it('calls onChange (debounced) as the user types', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-
+  it('renders the current value', () => {
     render(
-      <SearchBox value="" suggestions={[]} onChange={onChange} onSubmit={vi.fn()} onSuggestionSelect={vi.fn()} />,
+      <SearchBox
+        value="sitecore"
+        suggestions={[]}
+        onCommit={() => {}}
+        onSuggestionSelect={() => {}}
+      />,
     );
-
-    await user.type(screen.getByPlaceholderText('Search…'), 'shoes');
-
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith('shoes'), { timeout: 1000 });
+    expect(screen.getByRole('searchbox')).toHaveValue('sitecore');
   });
 
-  it('calls onSubmit with the current draft on form submit', async () => {
-    const user = userEvent.setup();
-    const onSubmit = vi.fn();
-
-    render(
-      <SearchBox value="" suggestions={[]} onChange={vi.fn()} onSubmit={onSubmit} onSuggestionSelect={vi.fn()} />,
-    );
-
-    const input = screen.getByPlaceholderText('Search…');
-    await user.type(input, 'shoes{enter}');
-
-    expect(onSubmit).toHaveBeenCalledWith('shoes');
-  });
-
-  it('renders suggestions and calls onSuggestionSelect when one is clicked', async () => {
-    const user = userEvent.setup();
-    const onSuggestionSelect = vi.fn();
-
+  it('exposes the ARIA combobox pattern', () => {
     render(
       <SearchBox
         value=""
-        suggestions={[{ keyphrase: 'shoes' }, { keyphrase: 'shoelaces' }]}
-        onChange={vi.fn()}
-        onSubmit={vi.fn()}
-        onSuggestionSelect={onSuggestionSelect}
+        suggestions={[{ text: 'sitecore search' }]}
+        onCommit={() => {}}
+        onSuggestionSelect={() => {}}
       />,
     );
+    const combobox = screen.getByRole('combobox');
+    expect(combobox).toHaveAttribute('aria-haspopup', 'listbox');
+  });
 
-    await user.click(screen.getByPlaceholderText('Search…'));
-    const suggestion = await screen.findByText('shoelaces');
-    await user.click(suggestion);
+  it('shows suggestions when focused', () => {
+    render(
+      <SearchBox
+        value="site"
+        suggestions={[
+          { text: 'sitecore search' },
+          { text: 'sitecoreai' },
+        ]}
+        onCommit={() => {}}
+        onSuggestionSelect={() => {}}
+      />,
+    );
+    fireEvent.focus(screen.getByRole('searchbox'));
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+  });
 
-    expect(onSuggestionSelect).toHaveBeenCalledWith('shoelaces');
+  it('calls onSuggestionSelect when an option is clicked', () => {
+    const onSelect = vi.fn();
+    render(
+      <SearchBox
+        value="site"
+        suggestions={[{ text: 'sitecore search' }]}
+        onCommit={() => {}}
+        onSuggestionSelect={onSelect}
+      />,
+    );
+    fireEvent.focus(screen.getByRole('searchbox'));
+    fireEvent.mouseDown(screen.getByRole('option'));
+    expect(onSelect).toHaveBeenCalledWith({ text: 'sitecore search' });
+  });
+
+  it('debounces onCommit after typing', async () => {
+    vi.useFakeTimers();
+    const onCommit = vi.fn();
+    render(
+      <SearchBox
+        value=""
+        suggestions={[]}
+        onCommit={onCommit}
+        onSuggestionSelect={() => {}}
+      />,
+    );
+    fireEvent.change(screen.getByRole('searchbox'), {
+      target: { value: 'sitecore' },
+    });
+    expect(onCommit).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(300);
+    expect(onCommit).toHaveBeenCalledWith('sitecore');
+    vi.useRealTimers();
   });
 });

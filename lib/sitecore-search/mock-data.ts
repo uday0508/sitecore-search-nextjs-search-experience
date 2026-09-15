@@ -1,43 +1,44 @@
 import type { SearchExperienceResult, SearchState } from './types';
 
-const ALL_ITEMS = [
-  {
-    id: '1',
-    title: 'Getting started with Sitecore Search',
-    description: 'An introduction to Sitecore Search and the Cloud SDK.',
-    url: '/docs/search/getting-started',
-  },
-  {
-    id: '2',
-    title: 'Sitecore Search facets',
-    description: 'How to model and render facets in a Next.js app.',
-    url: '/docs/search/facets',
-  },
-  {
-    id: '3',
-    title: 'Sitecore Search events',
-    description: 'Track pageView, widgetItemClick, and entityView.',
-    url: '/docs/search/events',
-  },
-  {
-    id: '4',
-    title: 'SitecoreAI and XM Cloud',
-    description: 'How Sitecore Search fits into the SitecoreAI stack.',
-    url: '/docs/sitecoreai',
-  },
-  {
-    id: '5',
-    title: 'Next.js App Router patterns',
-    description: 'RSC, route handlers, and streaming for content sites.',
-    url: '/docs/nextjs/app-router',
-  },
-  {
-    id: '6',
-    title: 'Cloud SDK reference',
-    description: 'The @sitecore-cloudsdk packages and their APIs.',
-    url: '/docs/sdk',
-  },
+const TOPICS = [
+  'Getting started with Sitecore Search',
+  'Sitecore Search facets',
+  'Sitecore Search events',
+  'SitecoreAI and XM Cloud',
+  'Next.js App Router patterns',
+  'Cloud SDK reference',
+  'Sitecore Search pagination',
+  'Sitecore Search sorting',
+  'Sitecore Search suggestions',
+  'Sitecore Search personalization',
+  'Sitecore Search analytics',
+  'Sitecore Search widget configuration',
+  'Sitecore Search entity schema',
+  'Sitecore Search indexing',
+  'Sitecore Search query syntax',
+  'Sitecore Search ranking',
+  'Sitecore Search filters',
+  'Sitecore Search geo search',
+  'Sitecore Search range facets',
+  'Sitecore Search multi-language',
+  'Sitecore Search consent',
+  'Sitecore Search CEC dashboard',
+  'Sitecore Search A/B testing',
+  'Sitecore Search MLT recommendations',
+  'Sitecore Search affinity',
+  'Sitecore Search RFM scoring',
+  'Sitecore Search API keys',
+  'Sitecore Search Edge context',
+  'Sitecore Search Cloud Portal',
+  'Sitecore Search troubleshooting',
 ];
+
+const ALL_ITEMS = TOPICS.map((title, i) => ({
+  id: String(i + 1),
+  title,
+  description: `Documentation and reference for "${title}".`,
+  url: `/docs/search/${i + 1}`,
+}));
 
 export function getMockResult(state: SearchState): SearchExperienceResult {
   const q = state.keyphrase.toLowerCase().trim();
@@ -51,7 +52,6 @@ export function getMockResult(state: SearchState): SearchExperienceResult {
       )
     : ALL_ITEMS;
 
-  // Simulate locale-scoped results: append locale to titles in non-default locales
   const localized =
     localeTag === 'en-us'
       ? filtered
@@ -65,7 +65,15 @@ export function getMockResult(state: SearchState): SearchExperienceResult {
     total: localized.length,
     page: state.page,
     pageSize: state.pageSize,
-    facets: [],
+    facets: [
+      {
+        name: 'type',
+        label: 'Content type',
+        values: [
+          { value: 'doc', label: 'Documentation', count: localized.length },
+        ],
+      },
+    ],
     sortChoices: [
       { name: 'relevance', label: 'Relevance' },
       { name: 'title_asc', label: 'Title (A–Z)' },

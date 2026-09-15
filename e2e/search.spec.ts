@@ -5,7 +5,7 @@ test.describe('Search experience', () => {
     await page.goto('/search?q=sitecore');
     await expect(page.getByRole('searchbox')).toHaveValue('sitecore');
     await expect(page.getByText(/Showing \d+ of \d+/)).toBeVisible();
-    await expect(page.locator('ul li a').first()).toBeVisible();
+    await expect(page.locator('a[href^="/docs/"]').first()).toBeVisible();
   });
 
   test('typing updates the URL query string', async ({ page }) => {
@@ -17,11 +17,13 @@ test.describe('Search experience', () => {
 
   test('pagination updates the page param', async ({ page }) => {
     await page.goto('/search?q=sitecore');
+
     const next = page.getByRole('button', { name: /next/i });
-    if (await next.isEnabled()) {
-      await next.click();
-      await expect(page).toHaveURL(/page=2/);
-    }
+    await next.waitFor({ state: 'visible', timeout: 10_000 });
+    await expect(next).toBeEnabled();
+    await next.click();
+
+    await expect(page).toHaveURL(/page=2/);
   });
 
   test('locale switch updates the lang param', async ({ page }) => {
