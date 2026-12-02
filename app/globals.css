@@ -1,6 +1,14 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+
+/* Design tokens (Tailwind v4 CSS-first config — replaces tailwind.config.js) */
+@theme {
+  --color-sc-bg: #f8fafc;
+  --color-sc-panel: #ffffff;
+  --color-sc-border: #e2e8f0;
+  --color-sc-text: #0f172a;
+  --color-sc-muted: #64748b;
+  --color-sc-accent: #eb1f1f; /* Sitecore red */
+}
 
 :root {
   color-scheme: light;
@@ -8,11 +16,18 @@
 
 html,
 body {
-  background: theme('colors.sc.bg');
-  color: theme('colors.sc.text');
+  background: var(--color-sc-bg);
+  color: var(--color-sc-text);
 }
 
 *:focus-visible {
-  outline: 2px solid theme('colors.sc.accent');
+  outline: 2px solid var(--color-sc-accent);
   outline-offset: 2px;
+}
+
+/* Highlighted keyphrase in results */
+mark {
+  background: color-mix(in srgb, var(--color-sc-accent) 15%, transparent);
+  color: inherit;
+  border-radius: 2px;
 }

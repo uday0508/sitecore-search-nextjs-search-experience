@@ -26,6 +26,7 @@ export function SearchPagination({
     >
       <button
         className={btn}
+        aria-label="Previous page"
         disabled={page <= 1}
         onClick={() => onPageChange(page - 1)}
       >
@@ -36,6 +37,7 @@ export function SearchPagination({
       </span>
       <button
         className={btn}
+        aria-label="Next page"
         disabled={page >= totalPages}
         onClick={() => onPageChange(page + 1)}
       >

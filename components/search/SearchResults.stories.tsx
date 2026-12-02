@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { SearchResults } from './SearchResults';
 
 const meta: Meta<typeof SearchResults> = {
@@ -11,12 +11,12 @@ export default meta;
 type Story = StoryObj<typeof SearchResults>;
 
 const items = [
-  { id: '1', title: 'Getting started', description: 'Intro to Sitecore Search.', url: '/a' },
-  { id: '2', title: 'Facets', description: 'Modeling facets.', url: '/b' },
+  { id: '1', entity: 'content', title: 'Getting started', description: 'Intro to Sitecore Search.', url: '/a' },
+  { id: '2', entity: 'content', title: 'Facets', description: 'Modeling facets.', url: '/b' },
 ];
 
 export const Default: Story = {
-  args: { loading: false, error: null, items, onResultClick: () => {} },
+  args: { loading: false, error: null, items, keyphrase: 'facets', onResultClick: () => {} },
 };
 export const Loading: Story = {
   args: { loading: true, error: null, items: [], onResultClick: () => {} },

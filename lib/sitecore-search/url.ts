@@ -1,9 +1,15 @@
-import type { SearchState, Locale } from './types';
+import type { GeoState, SearchState, Locale } from './types';
 import { SEARCH_DEFAULTS } from './types';
 
 export { SEARCH_DEFAULTS };
 
 export const DEFAULT_LOCALE: Locale = { language: 'en', country: 'US' };
+export const MAX_PAGE_SIZE = 100;
+
+type ParamsInput =
+  | URLSearchParams
+  | { get(name: string): string | null; forEach(cb: (value: string, key: string) => void): void }
+  | Record<string, string | string[] | undefined>;
 
 function parseLocale(raw: string | null): Locale {
   if (!raw) return DEFAULT_LOCALE;
@@ -14,26 +20,38 @@ function parseLocale(raw: string | null): Locale {
   };
 }
 
-export function parseSearchParams(
-  input: URLSearchParams | Record<string, string | string[] | undefined>,
-): SearchState {
-  const params =
-    input instanceof URLSearchParams
-      ? input
-      : (() => {
-          const p = new URLSearchParams();
-          for (const [key, value] of Object.entries(input)) {
-            if (Array.isArray(value)) value.forEach((v) => p.append(key, v));
-            else if (value != null) p.set(key, value);
-          }
-          return p;
-        })();
+function parseGeo(near: string | null, radius: string | null): GeoState | undefined {
+  if (!near) return undefined;
+  const [latRaw, lonRaw] = near.split(',');
+  const lat = Number(latRaw);
+  const lon = Number(lonRaw);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return undefined;
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return undefined;
+  const r = Number(radius);
+  return { lat, lon, radiusKm: Number.isFinite(r) && r > 0 ? r : 25 };
+}
+
+function toAccessor(input: ParamsInput) {
+  if (typeof (input as URLSearchParams).get === 'function') {
+    return input as Exclude<ParamsInput, Record<string, string | string[] | undefined>>;
+  }
+  const p = new URLSearchParams();
+  for (const [key, value] of Object.entries(input as Record<string, string | string[] | undefined>)) {
+    if (Array.isArray(value)) value.forEach((v) => p.append(key, v));
+    else if (value != null) p.set(key, value);
+  }
+  return p;
+}
+
+export function parseSearchParams(input: ParamsInput): SearchState {
+  const params = toAccessor(input);
 
   const facets: Record<string, string[]> = {};
   params.forEach((value, key) => {
-    if (key.startsWith('f.')) {
+    if (key.startsWith('f.') && value) {
       const name = key.slice(2);
-      (facets[name] ??= []).push(value);
+      const list = (facets[name] ??= []);
+      if (!list.includes(value)) list.push(value);
     }
   });
 
@@ -42,14 +60,16 @@ export function parseSearchParams(
 
   return {
     keyphrase: params.get('q') ?? SEARCH_DEFAULTS.keyphrase,
-    page: Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : SEARCH_DEFAULTS.page,
+    page:
+      Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : SEARCH_DEFAULTS.page,
     pageSize:
-      Number.isFinite(pageSizeRaw) && pageSizeRaw > 0
-        ? pageSizeRaw
+      Number.isInteger(pageSizeRaw) && pageSizeRaw > 0
+        ? Math.min(pageSizeRaw, MAX_PAGE_SIZE)
         : SEARCH_DEFAULTS.pageSize,
-    sort: params.get('sort') ?? undefined,
+    sort: params.get('sort') || undefined,
     facets,
     locale: parseLocale(params.get('lang')),
+    geo: parseGeo(params.get('near'), params.get('radius')),
   };
 }
 
@@ -71,6 +91,11 @@ export function serializeSearchState(state: SearchState): string {
 
   for (const [name, values] of Object.entries(state.facets)) {
     for (const v of values) params.append(`f.${name}`, v);
+  }
+
+  if (state.geo) {
+    params.set('near', `${state.geo.lat.toFixed(4)},${state.geo.lon.toFixed(4)}`);
+    params.set('radius', String(state.geo.radiusKm));
   }
   return params.toString();
 }

@@ -1,9 +1,24 @@
+/**
+ * Sitecore Search configuration, read from environment variables.
+ *
+ * Read this on the server only. Values without the NEXT_PUBLIC_ prefix are
+ * not available in the browser, so client components receive the subset they
+ * need through `getPublicSearchSettings()` (passed down as props).
+ */
+import type { PublicSearchSettings } from './types';
+
 export type SitecoreSearchConfig = {
   edgeContextId: string;
   siteName: string;
   widgetId: string;
   entity: string;
   suggestionBlock: string;
+  /** Optional preview-search widget (falls back to the main widget). */
+  previewWidgetId: string;
+  /** Optional attribute name typed "geo" in Sitecore Search (enables the near-me filter). */
+  geoAttribute: string;
+  /** Optional Edge URL override (e.g. for non-default regions). */
+  edgeUrl?: string;
   enabled: boolean;
 };
 
@@ -20,6 +35,9 @@ export function getSearchConfig(): SitecoreSearchConfig {
   const widgetId = read('WIDGET_ID');
   const entity = read('ENTITY');
   const suggestionBlock = read('SUGGESTION_BLOCK') ?? 'default';
+  const previewWidgetId = read('PREVIEW_WIDGET_ID') ?? widgetId ?? '';
+  const geoAttribute = read('GEO_ATTRIBUTE') ?? '';
+  const edgeUrl = read('EDGE_URL');
 
   const enabled = Boolean(edgeContextId && siteName && widgetId && entity);
 
@@ -29,7 +47,24 @@ export function getSearchConfig(): SitecoreSearchConfig {
     widgetId: widgetId ?? '',
     entity: entity ?? '',
     suggestionBlock,
+    previewWidgetId,
+    geoAttribute,
+    edgeUrl,
     enabled,
+  };
+}
+
+/** The browser-safe subset of the config. Never includes the context ID. */
+export function getPublicSearchSettings(): PublicSearchSettings {
+  const cfg = getSearchConfig();
+  return {
+    enabled: cfg.enabled,
+    widgetId: cfg.widgetId || 'mock_widget',
+    previewWidgetId: cfg.previewWidgetId || cfg.widgetId || 'mock_widget',
+    entity: cfg.entity || 'content',
+    suggestionBlock: cfg.suggestionBlock,
+    // In mock mode the geo filter is always demoable.
+    geoEnabled: cfg.enabled ? Boolean(cfg.geoAttribute) : true,
   };
 }
 

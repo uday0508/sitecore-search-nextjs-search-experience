@@ -1,13 +1,13 @@
 'use client';
 
-import { useCallback, useMemo, useTransition } from 'react';
+import { useCallback, useMemo, useOptimistic, useTransition } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   parseSearchParams,
   serializeSearchState,
   SEARCH_DEFAULTS,
 } from '@/lib/sitecore-search/url';
-import type { Locale, SearchState } from '@/lib/sitecore-search/types';
+import type { GeoState, Locale, SearchState } from '@/lib/sitecore-search/types';
 
 export function useSearchState() {
   const router = useRouter();
@@ -15,7 +15,10 @@ export function useSearchState() {
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
 
-  const state = useMemo(() => parseSearchParams(searchParams), [searchParams]);
+  const committed = useMemo(() => parseSearchParams(searchParams), [searchParams]);
+  // React 19: controls reflect the new state immediately while the server
+  // renders the results for it; falls back to the URL state when it lands.
+  const [state, setOptimisticState] = useOptimistic(committed);
 
   const setState = useCallback(
     (
@@ -28,21 +31,34 @@ export function useSearchState() {
         ...(typeof patch === 'function' ? patch(state) : patch),
       };
       const qs = serializeSearchState(next);
+      if (qs === serializeSearchState(state)) return; // no-op navigation
       startTransition(() => {
+        setOptimisticState(next);
         router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
       });
     },
-    [state, pathname, router],
+    [state, pathname, router, setOptimisticState],
   );
 
-  return {
-    state,
-    isPending,
-    setKeyphrase: (q: string) => setState({ keyphrase: q, page: 1 }),
-    setPage: (page: number) => setState({ page }),
-    setSort: (sort?: string) => setState({ sort, page: 1 }),
-    setLocale: (locale: Locale) => setState({ locale, page: 1 }),
-    toggleFacet: (name: string, value: string) =>
+  const setKeyphrase = useCallback(
+    (q: string) => setState({ keyphrase: q, page: 1 }),
+    [setState],
+  );
+  const setPage = useCallback((page: number) => setState({ page }), [setState]);
+  const setSort = useCallback(
+    (sort?: string) => setState({ sort, page: 1 }),
+    [setState],
+  );
+  const setLocale = useCallback(
+    (locale: Locale) => setState({ locale, page: 1 }),
+    [setState],
+  );
+  const setGeo = useCallback(
+    (geo?: GeoState) => setState({ geo, page: 1 }),
+    [setState],
+  );
+  const toggleFacet = useCallback(
+    (name: string, value: string) =>
       setState((s) => {
         const current = s.facets[name] ?? [];
         const nextValues = current.includes(value)
@@ -53,6 +69,27 @@ export function useSearchState() {
         else delete facets[name];
         return { facets, page: 1 };
       }),
-    clearAll: () => setState({ ...SEARCH_DEFAULTS }),
+    [setState],
+  );
+  const clearAll = useCallback(
+    () =>
+      setState((s) => ({
+        ...SEARCH_DEFAULTS,
+        keyphrase: s.keyphrase,
+        locale: s.locale,
+      })),
+    [setState],
+  );
+
+  return {
+    state,
+    isPending,
+    setKeyphrase,
+    setPage,
+    setSort,
+    setLocale,
+    setGeo,
+    toggleFacet,
+    clearAll,
   };
 }

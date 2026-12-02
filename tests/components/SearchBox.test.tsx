@@ -12,7 +12,7 @@ describe('SearchBox', () => {
         onSuggestionSelect={() => {}}
       />,
     );
-    expect(screen.getByRole('searchbox')).toHaveValue('sitecore');
+    expect(screen.getByRole('combobox', { name: /search/i })).toHaveValue('sitecore');
   });
 
   it('exposes the ARIA combobox pattern', () => {
@@ -24,8 +24,9 @@ describe('SearchBox', () => {
         onSuggestionSelect={() => {}}
       />,
     );
-    const combobox = screen.getByRole('combobox');
+    const combobox = screen.getByRole('combobox', { name: /search/i });
     expect(combobox).toHaveAttribute('aria-haspopup', 'listbox');
+    expect(combobox).toHaveAttribute('aria-controls');
   });
 
   it('shows suggestions when focused', () => {
@@ -40,7 +41,7 @@ describe('SearchBox', () => {
         onSuggestionSelect={() => {}}
       />,
     );
-    fireEvent.focus(screen.getByRole('searchbox'));
+    fireEvent.focus(screen.getByRole('combobox', { name: /search/i }));
     expect(screen.getByRole('listbox')).toBeInTheDocument();
     expect(screen.getAllByRole('option')).toHaveLength(2);
   });
@@ -55,9 +56,9 @@ describe('SearchBox', () => {
         onSuggestionSelect={onSelect}
       />,
     );
-    fireEvent.focus(screen.getByRole('searchbox'));
+    fireEvent.focus(screen.getByRole('combobox', { name: /search/i }));
     fireEvent.mouseDown(screen.getByRole('option'));
-    expect(onSelect).toHaveBeenCalledWith({ text: 'sitecore search' });
+    expect(onSelect).toHaveBeenCalledWith({ text: 'sitecore search' }, 1);
   });
 
   it('debounces onCommit after typing', async () => {
@@ -71,12 +72,57 @@ describe('SearchBox', () => {
         onSuggestionSelect={() => {}}
       />,
     );
-    fireEvent.change(screen.getByRole('searchbox'), {
+    fireEvent.change(screen.getByRole('combobox', { name: /search/i }), {
       target: { value: 'sitecore' },
     });
     expect(onCommit).not.toHaveBeenCalled();
     vi.advanceTimersByTime(300);
     expect(onCommit).toHaveBeenCalledWith('sitecore');
     vi.useRealTimers();
+  });
+
+  it('commits immediately on Enter', () => {
+    const onCommit = vi.fn();
+    render(
+      <SearchBox value="" suggestions={[]} onCommit={onCommit} onSuggestionSelect={() => {}} />,
+    );
+    const input = screen.getByRole('combobox', { name: /search/i });
+    fireEvent.change(input, { target: { value: 'sdk' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCommit).toHaveBeenCalledWith('sdk');
+  });
+
+  it('selects the highlighted suggestion with the keyboard', () => {
+    const onSelect = vi.fn();
+    render(
+      <SearchBox
+        value="s"
+        suggestions={[{ text: 'one' }, { text: 'two' }]}
+        onCommit={() => {}}
+        onSuggestionSelect={onSelect}
+      />,
+    );
+    const input = screen.getByRole('combobox', { name: /search/i });
+    fireEvent.focus(input);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledWith({ text: 'two' }, 2);
+  });
+
+  it('renders preview items after suggestions', () => {
+    render(
+      <SearchBox
+        value=""
+        suggestions={[{ text: 'one' }]}
+        previewItems={[{ id: '1', entity: 'content', title: 'Top hit' }]}
+        onPreviewItemSelect={() => {}}
+        onCommit={() => {}}
+        onSuggestionSelect={() => {}}
+      />,
+    );
+    fireEvent.focus(screen.getByRole('combobox', { name: /search/i }));
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+    expect(screen.getByText('Top hit')).toBeInTheDocument();
   });
 });

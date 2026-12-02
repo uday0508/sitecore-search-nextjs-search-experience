@@ -1,4 +1,8 @@
+// Isomorphic exports only. Import server code from './search' (server-only)
+// and browser tracking from './events' explicitly.
 export * from './types';
-export * from './client';
-export * from './search';
-export * from './events';
+export * from './url';
+export * from './sort';
+export * from './request';
+export * from './response';
+export * from './consent';
